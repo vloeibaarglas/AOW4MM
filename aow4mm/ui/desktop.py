@@ -126,7 +126,7 @@ class Window(QMainWindow):
         self.manage = self.caption(button("", self.manage_menu), "playlist.manage", "playlist.manage_tip")
         self.continue_game = self.caption(QCheckBox(), "launch.continue_save", "launch.continue_tip")
         self.continue_game.toggled.connect(self.launch_label)
-        self.launch = button("", lambda: self.act("launch"), "launch")
+        self.launch = button("", self.launch_game, "launch")
         line(main, self.caption(label("", "muted"), "playlist.label"), self.playlist, self.manage,
              None, self.continue_game, self.launch)
         self.trial = QFrame()
@@ -667,6 +667,13 @@ class Window(QMainWindow):
             self.error(exc)
         finally:
             self.render()
+
+    def launch_game(self):
+        waiting = self.manager.waiting_updates()
+        if waiting and not self.confirm(tr("launch.updates_title"), tr(
+                "launch.updates", names="\n".join("• " + self.mod(key)["name"] for key in waiting))):
+            return
+        self.act("launch")
 
     def act(self,op,**args):
         if self.worker:

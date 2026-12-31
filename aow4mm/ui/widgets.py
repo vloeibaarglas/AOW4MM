@@ -411,12 +411,13 @@ class Rows(QStyledItemDelegate):
             stop = end-49
             if disabled:
                 detail = tr("mod.disabled")
-        if mod.get("stale"):
+        if mod.get("pending") or mod.get("stale"):
             badge = QRect(stop-125, y+21, 120, 22)
             painter.setPen(Qt.NoPen)
-            painter.setBrush(warm)
+            painter.setBrush(soft if mod.get("pending") else warm)
             painter.drawRoundedRect(badge, 5, 5)
-            text(badge, tr("mod.outdated"), amber, 12, True, CENTER)
+            text(badge, tr("mod.pending" if mod.get("pending") else "mod.outdated"),
+                 accent if mod.get("pending") else amber, 12, True, CENTER)
             stop -= 132
         info = tr("mod.local_info" if mod.get("local") else "mod.info",
                   uploader=mod.get("uploader",""), date=stamp(mod.get("updated")))
@@ -509,8 +510,9 @@ class ModList(QTreeWidget):
         if item and (key := item.data(0, KEY)):
             op = self.zone(point)
             conflict = self.owner.conflict_tip(key) if self.right else ""
+            pending = tr("details.pending") if self.owner.mod(key).get("pending") else ""
             outdated = self.owner.outdated(self.owner.mod(key))
-            extra = "".join(f"\n\n{text}" for text in (outdated, conflict) if text)
+            extra = "".join(f"\n\n{text}" for text in (pending, outdated, conflict) if text)
             item.setToolTip(0, {"remove":tr("mod.remove"), "toggle":tr("mod.toggle"),
                                 "add":tr("mod.remove") if key in self.owner.positions else tr("mod.add"),
                                 "details":tr("mod.tooltip", name=item.text(0)) + extra}[op])

@@ -133,6 +133,10 @@ A mod stores a full copy of every game entry it edits. If a game update changes 
 
 If your game runs fine, you don't need to do anything. If it breaks, update or disable these mods first. Game changes from before the manager first saw a mod cannot be detected. Records are kept in `data/game_entries.json` and start over when the mod is updated.
 
+## Mod updates
+
+Steam downloads and updates Workshop mods. The manager never does. A mod is marked **Update available** when Steam's local records list a newer version than the installed one, or when **Sync Steam** finds a newer date on the Workshop. Keep Steam running until it has downloaded the update, then choose **Rescan**. Launching asks for confirmation while an enabled mod is waiting for an update. Local mods are not checked.
+
 ## Mod contents
 
 Double-click a mod to see what it changes, by name and grouped by game file. Expand an entry to compare the mod with the current game, and with every other enabled mod that edits the same entry. **+** marks what only this mod has and **−** what only the other version has. New content the mod adds is listed below in one collapsed group.

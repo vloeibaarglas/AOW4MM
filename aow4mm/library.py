@@ -253,21 +253,27 @@ def base_entries(data, wanted):
 
 
 def manifest(path):
-    """Read only item timestamps and subscription flags from Steam's ACF."""
+    """Installed dates, subscriptions and waiting updates from Steam's ACF.
+
+    An update is waiting when Steam knows a newer manifest than the installed one.
+    """
     try:
         data = path.read_text("utf-8-sig", errors="replace")
     except OSError:
-        return {}, None
+        return {}, None, set()
     installed, sep, details = data.partition('"WorkshopItemDetails"')
-    stamps, subs = {}, set()
+    stamps, subs, versions, waiting = {}, set(), {}, set()
     for section, subscribed in ((installed, False), (details, True)):
         for sid, body in re.findall(r'"(\d+)"\s*\{([^{}]*)\}', section):
             values = dict(re.findall(r'"(\w+)"\s*"(\d+)"', body))
             if "timeupdated" in values:
-                stamps[sid] = int(values["timeupdated"])
+                stamps.setdefault(sid, int(values["timeupdated"]))
+            version = versions.setdefault(sid, int(values.get("manifest", 0)))
+            if version and int(values.get("latest_manifest", 0)) not in (0, version):
+                waiting.add(sid)
             if subscribed and int(values.get("subscribedby", 0)):
                 subs.add(sid)
-    return stamps, subs if sep and subs else None
+    return stamps, subs if sep and subs else None, waiting
 
 
 def clone_local(source, mods, acp_name=None, cancel=None):
@@ -355,7 +361,7 @@ class Library:
             self.warnings.append(Message("library.sync_error", error=str(error)))
         rows = self.launcher.rows if self.launcher else {}
         self.labels = self.launcher.labels if self.launcher else {}
-        stamps, subscriptions = manifest(workshop.parent.parent / "appworkshop_1669000.acf")
+        stamps, subscriptions, waiting = manifest(workshop.parent.parent / "appworkshop_1669000.acf")
         if subscriptions is None:
             self.warnings.append(Message("library.subscriptions_unavailable"))
         local_dirs = local_mods_dirs(doc)
@@ -392,6 +398,8 @@ class Library:
         for key in missing - self.mods.keys():
             self.mods[key] = dict(name=rows.get(key, (key,))[0] or key, sub=True, missing=True,
                                   hooks={}, updated=stamps.get(key, 0))
+        for key in waiting & self.mods.keys():
+            self.mods[key]["newer"] = True
         resolve_packages(self.mods)
         wanted = defaultdict(set)
         for mod in self.mods.values():

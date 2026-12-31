@@ -58,7 +58,7 @@
   "details.entry": "{name}   ·   #{uid}",
   "details.issues": "Unresolved requirements   ·   {names}",
   "details.partial": "Partial ACP scan. Some references may be missing or unrelated.",
-  "details.pending": "A newer version of this mod is available on Steam.",
+  "details.pending": "A newer version of this mod is on the Steam Workshop. Keep Steam running to download it, then choose Rescan.",
   "details.required_by": "Required by   ·   {names}",
   "details.requires": "Requires   ·   {names}",
   "details.unknown_count": "Unknown release count",
@@ -517,5 +517,8 @@
   "details.new": "New content   ·   {count}",
   "details.new_unreadable": "{name} could not be read",
   "details.unnamed": "Unnamed",
-  "details.status": "Status"
+  "details.status": "Status",
+  "mod.pending": "Update available",
+  "launch.updates_title": "Launch without updating?",
+  "launch.updates": "Steam has not installed the latest version of:\n\n{names}\n\nTo update, choose No, let Steam finish downloading, then choose Rescan. Launch anyway?"
 }

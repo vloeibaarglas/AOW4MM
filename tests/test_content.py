@@ -140,6 +140,29 @@ class ContentTests(unittest.TestCase):
             m.view()
         save.assert_not_called()
 
+    def test_updates_steam_has_not_installed(self):
+        acf = self.ws.parent.parent / "appworkshop_1669000.acf"
+        def write(installed, latest):
+            item = '"1" { "timeupdated" "%d" "manifest" "%d" '
+            acf.write_text('"WorkshopItemsInstalled" { ' + item % (installed, installed) + '} }\n'
+                           '"WorkshopItemDetails" { ' + item % (latest, installed) +
+                           '"subscribedby" "7" "latest_manifest" "%d" } }' % latest)
+        write(50, 60)
+        self.assertEqual(library.manifest(acf), ({"1": 50}, {"1"}, {"1"}))
+        self.assertEqual(library.manifest(acf.with_name("none.acf")), ({}, None, set()))
+        m = manager.Manager(self.doc.parent / "data", self.doc, self.game, self.ws)
+        m.act(dict(op="order", rev=m.rev, ids=["1", "2"]))
+        self.assertEqual([key for key, mod in m.view()["mods"].items() if mod["pending"]], ["1"])
+        self.assertEqual(m.waiting_updates(), ["1"])
+        # Steam finished: no warning, even before a rescan.
+        write(60, 60)
+        self.assertEqual(m.waiting_updates(), [])
+        # Steam has not noticed yet, but the last sync did.
+        m.cache = dict(items={"1": dict(updated=70), "2": dict(updated=70)})
+        self.assertEqual(m.waiting_updates(), ["1"])
+        m.act(dict(op="toggle", rev=m.rev, key="1"))
+        self.assertEqual(m.waiting_updates(), [])
+
     def test_older_than_the_latest_major_update(self):
         cache = dict(patches=[dict(title="Manta 1.1 Update", date=30),
                               dict(title="The Silver Seas and Manta Update Out Now!", date=20)])

@@ -231,7 +231,7 @@ def enrich(mods, cache):
         result[key] = dict(mod, name=record.get("title") or mod["name"],
                            uploader=uploader or creator or tr("common.unknown"), creator=creator, updated=date,
                            installed=installed or stamp, source=source, behind=behind,
-                           pending=bool(installed and stamp > installed))
+                           pending=bool(installed and stamp > installed or mod.get("newer")))
         # A mod that edits no game content cannot hold outdated copies of it.
         old = major[0] if major and date and date < major[1] and any(mod.get("hooks", {}).values()) else None
         result[key].update(before_major=old, stale=bool(old or mod.get("changed")))

@@ -353,6 +353,15 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(sorted(w.ids), ["1", "2", "3", "4"])
         self.assertTrue(w.empty.isHidden())
 
+    def test_launch_asks_about_waiting_updates(self):
+        w = self.w
+        for waiting, answer, launched in (([], None, True), (["2"], False, False), (["2"], True, True)):
+            with patch.object(w.manager, "waiting_updates", return_value=waiting), \
+                    patch.object(w, "confirm", return_value=answer) as confirm, patch.object(w, "act") as act:
+                w.launch_game()
+            self.assertEqual((confirm.called, act.called), (bool(waiting), launched))
+        self.assertIn(w.mod("2")["name"], confirm.call_args.args[1])
+
     def test_only_outdated_mods_say_what_to_do(self):
         w = self.w
         tree = w.right

@@ -16,7 +16,7 @@ import threading
 import time
 
 from aow4mm.i18n import Message, tr
-from aow4mm.library import Library, clone_local, resolve_packages
+from aow4mm.library import Library, clone_local, manifest, resolve_packages
 from aow4mm import steam
 from aow4mm import locations
 from aow4mm import platform_support
@@ -1343,6 +1343,13 @@ class Manager:
             self.rev += 1
         return dict(busy=busy, message=str(self.session.message), rev=self.rev,
                     backend=self.session.backend, outcome=self.session.outcome)
+
+    def waiting_updates(self):
+        """Enabled mods with a newer Workshop version, by Steam's current records."""
+        stamps, _, waiting = manifest(self.paths[2].parent.parent / "appworkshop_1669000.acf")
+        latest = self.cache.get("items", {})
+        return [key for key in self.enabled() if key in waiting
+                or 0 < stamps.get(key, 0) < latest.get(key, {}).get("updated", 0)]
 
     def track_game(self):
         """Once per scan, look for game changes to the entries mods edit."""
