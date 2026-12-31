@@ -57,6 +57,12 @@ def matches_update_filter(mod, prefs, latest=None):
     return behind <= prefs["threshold"] if behind is not None else None
 
 
+def same_edit(mods, pack, uid, first, second):
+    """True if both mods hold identical content for the entry."""
+    one = mods[first].get("prints", {}).get((pack, uid))
+    return one is not None and one == mods[second].get("prints", {}).get((pack, uid))
+
+
 def conflicts(mods, enabled):
     files = defaultdict(list)
     resources = defaultdict(lambda: defaultdict(list))
@@ -65,41 +71,47 @@ def conflicts(mods, enabled):
             files[pack].append(key)
             for uid in ids:
                 resources[pack][uid].append(key)
-    groups = [(pack, keys, {uid: owners for uid, owners in resources[pack].items() if len(owners) > 1})
+    groups = [(pack, keys, {uid: owners for uid, owners in resources[pack].items()
+                            if len(owners) > 1 and not all(same_edit(mods, pack, uid, owners[0], other)
+                                                           for other in owners[1:])})
               for pack, keys in files.items() if len(keys) > 1]
     return sorted(groups, key=lambda group: (-len(group[2]), -len(group[1]), group[0]))
 
 
-def overrides(groups):
+def overrides(groups, mods=None):
     """Count shared entries per mod pair as (beats, loses_to).
 
     The game loads mods from top to bottom and the last one to edit an entry
     wins. conflicts() lists the owners of each entry in load order.
     """
     beats, loses_to = defaultdict(Counter), defaultdict(Counter)
-    for _, _, shared in groups:
-        for owners in shared.values():
+    for pack, _, shared in groups:
+        for uid, owners in shared.items():
             for loser, winner in combinations(owners, 2):
+                if mods and same_edit(mods, pack, uid, loser, winner):
+                    continue
                 beats[winner][loser] += 1
                 loses_to[loser][winner] += 1
     return dict(beats), dict(loses_to)
 
 
 def content_changes(mods, enabled, key):
-    """Per game file, each entry the mod edits as (id, above, below).
+    """Per game file, each entry the mod edits as (id, above, below, same).
 
-    above and below are the other enabled mods editing the same entry. Those
-    below win over this mod. A mod that is not enabled has no place in the
+    above and below are the other enabled mods editing the same entry
+    differently. Those below win over this mod. same lists mods holding
+    identical content. A mod that is not enabled has no place in the
     launch order yet, so all others count as above.
     """
     place = enabled.index(key) if key in enabled else len(enabled)
-    owners = defaultdict(lambda: ([], []))
+    owners = defaultdict(lambda: ([], [], []))
     for i, other in enumerate(enabled):
         if other != key:
             for file, ids in mods.get(other, {}).get("hooks", {}).items():
                 for uid in ids:
-                    owners[file, uid][i > place].append(other)
-    return {file: [(uid, *owners.get((file, uid), ([], []))) for uid in ids]
+                    same = key in mods and same_edit(mods, file, uid, key, other)
+                    owners[file, uid][2 if same else i > place].append(other)
+    return {file: [(uid, *owners.get((file, uid), ([], [], []))) for uid in ids]
             for file, ids in mods.get(key, {}).get("hooks", {}).items()}
 
 
@@ -116,7 +128,7 @@ def atomic(path, data):
             Path(f.name).unlink(missing_ok=True)
 
 
-STATE_FILES = {"playlists.json", "settings.json", "steam.json", "clones.json"}
+STATE_FILES = {"playlists.json", "settings.json", "steam.json", "clones.json", "game_entries.json"}
 
 
 def save(path, obj):
@@ -305,6 +317,49 @@ def validate_clones(records):
             and isinstance(info.get("source"), str) and isinstance(info.get("path"), str)
             and _timestamp(info.get("modified")) and _timestamp(info.get("updated"))}
     return kept, len(kept) != len(records)
+
+
+def validate_tracking(records):
+    if not isinstance(records, dict):
+        return None
+    kept = {key: info for key, info in records.items() if isinstance(info, dict)
+            and _timestamp(info.get("updated")) and _timestamp(info.get("since"))
+            and isinstance(info.get("entries"), dict)
+            and all(isinstance(ids, dict) and all(v is None or isinstance(v, str) for v in ids.values())
+                    for ids in info["entries"].values())}
+    return kept, len(kept) != len(records)
+
+
+def track(records, mods, base, now):
+    """Compare game entries with those recorded for each mod version.
+
+    records keeps, per mod, the digest of every game entry it edits as of the
+    first scan of that mod version. Sets mod["changed"] to the entries that
+    differ now. Returns True if records needs saving. An entry missing from a
+    readable game file is recorded as None; unreadable files are left alone.
+    """
+    dirty = False
+    for key, mod in mods.items():
+        mod["changed"] = {}
+        if mod.get("missing") or not mod.get("hooks"):
+            continue
+        record = records.get(key)
+        if not record or record["updated"] != mod["updated"]:
+            record = records[key] = dict(updated=mod["updated"], since=now, entries={})
+            dirty = True
+        mod["tracked"] = record["since"]
+        for pack, ids in mod["hooks"].items():
+            if pack not in base or not ids:
+                continue
+            known = record["entries"].setdefault(pack, {})
+            for uid in ids:
+                current = base[pack].get(uid)
+                if uid not in known:
+                    known[uid] = current
+                    dirty = True
+                elif known[uid] != current:
+                    mod["changed"].setdefault(pack, []).append(uid)
+    return dirty
 
 
 def _valid_test(test):
@@ -1031,6 +1086,7 @@ class Manager:
         self.file = data / "playlists.json"
         self.settings_file = data / "settings.json"
         self.clone_file = data / "clones.json"
+        self.tracked = None
         self.load_warnings = []
         self.prefs = preferences(load_state(self.settings_file, {}, validate_settings, self.load_warnings))
         self.cachefile = data / "steam.json"
@@ -1288,11 +1344,25 @@ class Manager:
         return dict(busy=busy, message=str(self.session.message), rev=self.rev,
                     backend=self.session.backend, outcome=self.session.outcome)
 
+    def track_game(self):
+        """Once per scan, look for game changes to the entries mods edit."""
+        if self.tracked is self.lib:
+            return
+        self.tracked = self.lib
+        path = self.file.parent / "game_entries.json"
+        records = load_state(path, {}, validate_tracking, self.load_warnings)
+        if track(records, self.lib.mods, self.lib.base, int(time.time())):
+            try:
+                save(path, records)
+            except OSError as error:
+                self.load_warnings.append(str(error))
+
     def view(self):
         self.resolve_clones()
+        self.track_game()
         missing = {key: self.lib.labels.get(key, key) for ids in self.state["lists"].values()
                    for key in ids if key not in self.lib.mods}
-        return dict(**self.state, **self.status(), mods=steam.enrich(self.lib.mods, self.cache, self.lib.rpk_times),
+        return dict(**self.state, **self.status(), mods=steam.enrich(self.lib.mods, self.cache),
                     enabled=self.enabled(),
                     missing=missing,
                     names=self.lib.names, imports=list(self.lib.launcher.state["lists"]) if self.lib.launcher else [],

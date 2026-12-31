@@ -9,7 +9,7 @@ from aow4mm.ui.widgets import button, label, line
 
 
 class FolderDialog(QDialog):
-    def __init__(self, data, parent=None, message=""):
+    def __init__(self, data, parent=None, message="", info=""):
         super().__init__(parent)
         self.setWindowTitle(tr("folders.window"))
         self.setMinimumWidth(660)
@@ -65,6 +65,10 @@ class FolderDialog(QDialog):
                      button(tr("folders.auto"), field.clear,
                             tip=tr("folders.auto_hint")))
                 layout.addWidget(label(tr(f"folders.{key}_hint"), "muted"))
+        if info:
+            text = label(info, "muted")
+            text.setWordWrap(True)
+            layout.addWidget(text)
         layout.addStretch()
         actions = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         self.save_button = actions.button(QDialogButtonBox.Save)

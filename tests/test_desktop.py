@@ -180,11 +180,11 @@ class NativeTests(unittest.TestCase):
         (self.paths[1]/"content_load.json").write_text("{}")
         menu = w.menu("2")
         with patch.object(w, "refresh") as refresh:
-            next(a for a in menu.actions() if a.text()=="Clone local").trigger()
+            next(a for a in menu.actions() if a.text()=="Make editable copy").trigger()
             refresh.assert_called_once_with("clone",("2","test.acp"))
-        self.assertFalse(any(a.text()=="Clone local" for a in w.menu("local:test").actions()))
+        self.assertFalse(any(a.text()=="Make editable copy" for a in w.menu("local:test").actions()))
         w.mods["2"]["stale"] = ["TEST.RPK"]
-        w.rpk_filter.click()
+        w.shown.setCurrentText("May be outdated")
         w.scope.setCurrentText("May be outdated")
         self.assertEqual(w.left.topLevelItemCount(),1)
         self.assertEqual(w.right.topLevelItemCount(),1)
@@ -213,7 +213,7 @@ class NativeTests(unittest.TestCase):
                    dict(title="Minor Patch", date=18)]
         w.manager.cache["patches"] = patches
         w.render()
-        w.update_filter.click()
+        w.shown.setCurrentText("Recently updated")
         self.assertEqual(w.left.topLevelItemCount(), 1)
         self.assertIn("After Manta 1.2", w.cutoff.text())
         self.assertEqual(w.mods["3"]["behind"], 1)
@@ -293,14 +293,19 @@ class NativeTests(unittest.TestCase):
         shown = []
         def read(dialog):
             tree = dialog.findChild(QTreeWidget)
-            shown.append(tree.topLevelItem(0).child(1).text(0))
+            item = tree.topLevelItem(0).child(0)
+            shown.append([item.text(1), item.text(2)])
+            item.setExpanded(True)
+            shown.append(item.child(0).text(0))
         with patch("aow4mm.ui.desktop.QDialog.exec", read):
             w.show_conflicts()
-        self.assertIn(f"Wins: {w.mod('3')['name']}\nOverridden: {w.mod('2')['name']}", shown[0])
+        two, three = w.mod("2")["name"], w.mod("3")["name"]
+        self.assertEqual(shown, [[three, two], f"Compared with {two}"])
         w.act("order", ids=["3", "2"])
         self.assertTrue(w.conflict_tip("2").startswith("Overrides"))
         w.act("toggle", key="3")
         self.assertEqual(w.conflict_tip("2"), "")
+        self.assertTrue(w.overlaps.isHidden())
 
     def test_details_list_content_and_conflicts(self):
         from aow4mm.ui.details_dialog import DetailsDialog
@@ -323,22 +328,42 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(hidden(), [True, False, True])
         dialog.find.clear()
         self.assertEqual(hidden(), [False, False, False])
+        with patch.object(w.content(), "added", return_value=({"Units": ["Dragon", ""]}, ["Bad.rpk"])):
+            new = DetailsDialog(w, "2")
+        self.addCleanup(new.deleteLater)
+        group = new.tree.topLevelItem(new.tree.topLevelItemCount() - 1)
+        self.assertEqual((group.text(0), group.isExpanded()), ("New content   ·   2", False))
+        self.assertEqual([group.child(i).text(0) for i in range(3)], ["Bad.rpk could not be read", "Dragon", "Unnamed"])
         w.mods["4"]["hooks"] = {"UNITS_CULTURE.RPK": ["A"]}
         other = DetailsDialog(w, "4")
         self.addCleanup(other.deleteLater)
         self.assertTrue(other.tree.topLevelItem(0).child(0).text(1).startswith("Also changed by"))
-        self.assertIn("may only add new content", DetailsDialog(w, "1").summary.text())
+        self.assertIn("Does not change existing game content", DetailsDialog(w, "1").summary.text())
+
+    def test_empty_playlist_offers_all_mods(self):
+        w = self.w
+        self.assertTrue(w.empty.isHidden())
+        w.find.setText("nothing like this")
+        self.assertEqual((w.empty_text.text(), w.add_all.isHidden()), ("No mods match.", True))
+        w.find.clear()
+        w.act("order", ids=[])
+        self.assertIn("This playlist is empty", w.empty_text.text())
+        self.assertTrue(w.right.isHidden())
+        w.add_all.click()
+        self.assertEqual(sorted(w.ids), ["1", "2", "3", "4"])
+        self.assertTrue(w.empty.isHidden())
 
     def test_only_outdated_mods_say_what_to_do(self):
         w = self.w
         tree = w.right
-        w.mods["2"]["stale"], w.mods["3"]["stale"] = ["Pack.rpk"], []
+        w.mods["2"]["changed"] = {"Pack.rpk": ["A", "B"]}
         tips = []
         for row in range(2):
             pos = tree.visualItemRect(tree.topLevelItem(row)).center()
             QTest.mouseMove(tree.viewport(), pos)
             self.app.processEvents()
             tips.append(tree.topLevelItem(row).toolTip(0))
+        self.assertIn("changed 2 entries this mod edits", tips[0])
         self.assertIn("If it breaks, update or disable this mod first", tips[0])
         self.assertNotIn("If it breaks", tips[1])
 
@@ -410,7 +435,7 @@ class NativeTests(unittest.TestCase):
             dialog.accept()
         QTimer.singleShot(0,threshold)
         w.edit_cutoff()
-        w.update_filter.click()
+        w.shown.setCurrentText("Recently updated")
         self.assertEqual(w.left.topLevelItemCount(),3)
         self.assertIn("≤ 3 updates old", w.cutoff.text())
         menu = w.menu("2")
@@ -435,7 +460,7 @@ class NativeTests(unittest.TestCase):
         w.group.click()
         self.assertEqual(w.left.topLevelItemCount(),1)
         self.assertEqual(w.left.topLevelItem(0).childCount(),4)
-        for display in (w.sources,w.patch_history,w.show_conflicts,lambda:w.details("2")):
+        for display in (w.folders,w.patch_history,w.show_conflicts,lambda:w.details("2")):
             QTimer.singleShot(0,lambda:QApplication.activeModalWidget().reject())
             display()
 

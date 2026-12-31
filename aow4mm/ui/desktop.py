@@ -15,7 +15,8 @@ from aow4mm.i18n import tr
 from aow4mm.manager import (ROOT, EnableRequired, RefreshCancelled, conflicts, matches_update_filter, overrides, save,
                      test_statuses, trial_order, trial_parts)
 from aow4mm.library import Library, suffix_paths
-from aow4mm.ui.details_dialog import DetailsDialog
+from aow4mm.content import Content
+from aow4mm.ui.details_dialog import ConflictsDialog, DetailsDialog
 from aow4mm.ui.folders import FolderDialog
 from aow4mm.ui.launch_dialog import LaunchDialog
 from aow4mm.playsets import Diverged
@@ -88,6 +89,7 @@ class Window(QMainWindow):
         self._close_pending = False
         self.pending_sync = False
         self.colors = theme(self.prefs["dark"])
+        self.contents = None
         self.captions = []
         self.choices = []
         self.setMinimumSize(1050, 650)
@@ -186,7 +188,6 @@ class Window(QMainWindow):
         if sys.platform.startswith("linux"):
             self.options = add("menu.options", self.launch_options, "menu.options_tip")
         add("folders.button", self.folders, "menu.folders_tip")
-        add("sources.button", self.sources, "menu.sources_tip")
         menu.addSeparator()
         self.dark = add("theme.dark", self.toggle_theme, "menu.dark_tip")
         self.dark.setCheckable(True)
@@ -382,15 +383,13 @@ class Window(QMainWindow):
         self.hide = self.caption(QCheckBox(), "library.hide", "library.hide_tip")
         self.hide.setChecked(self.prefs["hide"])
         self.hide.clicked.connect(self.hide_changed)
-        self.rpk_filter = self.caption(QCheckBox(), "mod.newer_rpks", "library.newer_tip")
-        self.rpk_filter.toggled.connect(self.filter_library)
-        self.update_filter = self.caption(QCheckBox(), "updates.label", "updates.tip")
-        self.update_filter.toggled.connect(self.filter_library)
-        self.update_filter.toggled.connect(lambda: self.note())
+        self.shown = self.picker(("library.show_all", "mod.outdated", "library.show_updated"))
+        self.shown.currentIndexChanged.connect(self.filter_library)
+        self.shown.currentIndexChanged.connect(lambda: self.note())
         self.cutoff = button("", self.edit_cutoff, "ghost")
         self.cutoff.setIcon(QIcon(str(ROOT / "ui/down.svg")))
         self.cutoff.setLayoutDirection(Qt.RightToLeft)
-        line(panel,self.hide,self.rpk_filter,None,self.update_filter,self.cutoff,margin=15,gap=8)
+        line(panel,self.hide,None,self.shown,self.cutoff,margin=15,gap=8)
         panel.addWidget(self.left,1)
 
     def build_order(self):
@@ -401,7 +400,7 @@ class Window(QMainWindow):
         line(panel, self.caption(label("", "title"), "playlist.order"), self.count, None, self.overlaps, margin=15)
         self.find = search("")
         self.find.textChanged.connect(self.filter_order)
-        self.scope = self.picker(("playlist.all_mods", "mod.enabled", "mod.disabled", "mod.missing", "mod.newer_rpks"))
+        self.scope = self.picker(("playlist.all_mods", "mod.enabled", "mod.disabled", "mod.missing", "mod.outdated"))
         self.scope.currentIndexChanged.connect(self.filter_order)
         self.playlist_sort = self.picker(("playlist.order", *SORT_KEYS))
         self.playlist_sort.currentIndexChanged.connect(self.filter_order)
@@ -412,6 +411,21 @@ class Window(QMainWindow):
         self.missing = button("",self.review_missing,"warn")
         line(panel,self.hint,None,self.missing,self.clear,margin=15)
         panel.addWidget(self.right,1)
+        self.empty = QFrame()
+        box = QVBoxLayout(self.empty)
+        self.empty_text = label("", "muted")
+        self.empty_text.setAlignment(Qt.AlignCenter)
+        self.empty_text.setWordWrap(True)
+        self.add_all = self.caption(button("", self.add_everything), "playlist.add_all")
+        box.addStretch()
+        box.addWidget(self.empty_text)
+        box.addWidget(self.add_all, 0, Qt.AlignCenter)
+        box.addStretch()
+        panel.addWidget(self.empty,1)
+
+    def add_everything(self):
+        self.act("order",ids=[key for key, mod in self.mods.items()
+                              if not mod.get("missing") and not mod.get("clone_of")])
 
     def mod(self,key):
         return self.mods.get(key) or dict(name=self.manager.lib.labels.get(key,key), missing=True, hooks={})
@@ -432,14 +446,16 @@ class Window(QMainWindow):
         self.positions = {key:i for i,key in enumerate(self.ids,1)}
         self.off = set(d["disabled"].get(d["current"],[]))
         self.groups = conflicts(self.mods,d["enabled"])
-        self.beats, self.loses_to = overrides(self.groups)
+        self.beats, self.loses_to = overrides(self.groups, self.mods)
         self.absent = [k for k in self.ids if self.mod(k).get("missing")]
         self.playlist.clear()
         self.playlist.addItems(list(d["lists"]))
         self.playlist.setCurrentText(d["current"])
         self.total.setToolTip(tr("library.known", count=len(self.mods)))
         self.count.setText(tr("playlist.count", enabled=len(d['enabled']), total=len(self.ids)))
-        self.overlaps.setText(tr("conflicts.button", count=len(self.groups)))
+        clashes = sum(len(shared) for _, _, shared in self.groups)
+        self.overlaps.setText(tr("conflicts.button", count=clashes))
+        self.overlaps.setVisible(bool(clashes))
         self.overlaps.setToolTip(tr("conflicts.tip"))
         self.missing.setVisible(bool(self.absent))
         self.missing.setText(tr("playlist.missing", count=len(self.absent)))
@@ -469,7 +485,7 @@ class Window(QMainWindow):
             text = {"sync":tr("status.sync"), "clone":tr("status.clone")}.get(self.worker.op, tr("status.scan"))
         elif not text and self.pending_sync:
             text = tr("status.pending")
-        elif not text and self.update_filter.isChecked() and self.prefs["version"] == "latest" and not self.latest:
+        elif not text and self.shown.currentIndex() == 2 and self.prefs["version"] == "latest" and not self.latest:
             text = tr("status.no_versions")
         elif not text and d["warnings"]:
             text = d["warnings"][0]
@@ -501,13 +517,15 @@ class Window(QMainWindow):
             tip = tr("updates.limit_one" if n == 1 else "updates.limit_many", count=n)
         self.cutoff.setText(text)
         self.cutoff.setToolTip(tip)
+        shown = self.shown.currentIndex()
+        self.cutoff.setVisible(shown == 2)
         keys = []
         for key, m in self.mods.items():
             if self.prefs["hide"] and key in self.positions:
                 continue
-            if self.rpk_filter.isChecked() and not m.get("stale"):
+            if shown == 1 and not m.get("stale"):
                 continue
-            if self.update_filter.isChecked() and not matches_update_filter(m,self.prefs,self.latest):
+            if shown == 2 and not matches_update_filter(m,self.prefs,self.latest):
                 continue
             if not (True, m.get("sub"), m.get("local"), not m.get("local") and not m.get("missing"))[source]:
                 continue
@@ -541,6 +559,13 @@ class Window(QMainWindow):
                           tr("playlist.shown", count=len(visible)) if q or scope else
                           tr("playlist.testing") if self.test else tr("playlist.instructions"))
         self.right.populate({None:visible})
+        self.right.setVisible(bool(visible))
+        self.empty.setVisible(not visible)
+        usable = any(not mod.get("missing") for mod in self.mods.values())
+        self.empty_text.setText(tr("playlist.no_match") if self.ids else tr("playlist.empty") if usable
+                                else tr("library.empty"))
+        self.add_all.setVisible(not self.ids and usable)
+        self.add_all.setEnabled(not self.test and not self.worker)
 
     def toggle_theme(self):
         self.manager.settings(dark=self.dark.isChecked())
@@ -872,7 +897,7 @@ class Window(QMainWindow):
             add(tr("mod.workshop"),"workshop")
             if self.mod(key).get("path") and not self.mod(key).get("missing"):
                 add(tr("clone.title"),"clone",not self.worker and not self.test and not self.data["busy"])
-        if any(key in group[1] for group in self.groups):
+        if key in self.beats or key in self.loses_to:
             add(tr("conflicts.title"),"conflicts")
         if not self.test:
             menu.addSeparator()
@@ -912,7 +937,8 @@ class Window(QMainWindow):
         if self.worker or self.data["busy"] or self.test:
             self.error(tr("folders.wait"))
             return
-        dialog = FolderDialog(self.manager.file.parent, self)
+        summary = tr("sources.summary", count=self.data["count"], date=stamp(self.data["checked"]))
+        dialog = FolderDialog(self.manager.file.parent, self, info="\n".join([summary, *self.data["warnings"]]))
         if dialog.exec():
             try:
                 self.manager.change_folders(dialog.manual)
@@ -922,12 +948,6 @@ class Window(QMainWindow):
                 thumbnail.cache_clear()
                 self.check_playlists()
         dialog.deleteLater()
-
-    def sources(self):
-        text = "\n\n".join(tr("sources.path", name=name, path=value) for name,value in zip(
-            [tr("sources.documents"),tr("folders.game"),tr("steam.workshop")],self.data["paths"]))
-        summary = tr("sources.summary", count=self.data["count"], date=stamp(self.data["checked"]))
-        self.info(tr("sources.title"), "\n\n".join([text, summary, "\n".join(self.data["warnings"])]))
 
     def patch_history(self):
         dialog = PatchDialog(self.data["patches"], [self.mod(key) for key in self.data["enabled"]], self)
@@ -944,10 +964,6 @@ class Window(QMainWindow):
             line(layout,None,button(tr("common.cancel"),dialog.reject),button(tr("missing.remove"),dialog.accept))
         if dialog.exec() and not self.test:
             self.act("order",ids=[k for k in self.ids if k not in self.absent])
-
-    def entry(self,file,uid):
-        name = self.data["names"].get(file, {}).get(uid, tr("details.unverified"))
-        return tr("details.entry", name=name, uid=uid)
 
     def details(self,key):
         dialog = DetailsDialog(self, key)
@@ -967,39 +983,26 @@ class Window(QMainWindow):
         return "\n".join(lines)
 
     def show_conflicts(self,key=None):
-        dialog,layout = self.dialog(tr("conflicts.title"),820,565)
-        groups = [(file,keys,{uid:list_ for uid,list_ in shared.items() if not key or key in list_})
-                  for file,keys,shared in self.groups if not key or key in keys]
-        layout.addWidget(label(tr("conflicts.count", files=len(groups), ids=sum(len(g[2]) for g in groups)),"title"))
-        hint = label(tr("conflicts.hint"),"muted")
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
-        query = search(tr("conflicts.search"))
-        layout.addWidget(query)
-        tree = QTreeWidget()
-        tree.setWordWrap(True)
-        tree.setHeaderHidden(True)
-        tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        layout.addWidget(tree,1)
-        for i,(file,keys,shared) in enumerate(groups):
-            desc = tr("conflicts.shared", count=len(shared)) if shared else tr("conflicts.file_only")
-            node = QTreeWidgetItem(tree,[tr("conflicts.group", file=file, count=len(keys), description=desc)])
-            QTreeWidgetItem(node,[self.names(keys)])
-            for uid,owners in shared.items():
-                QTreeWidgetItem(node,[self.entry(file,uid)+"\n"+tr(
-                    "conflicts.winner", winner=self.names(owners[-1:]), losers=self.names(owners[:-1]))])
-            node.setExpanded(i==0)
-        def filter_groups(value):
-            value = value.casefold()
-            for i in range(tree.topLevelItemCount()):
-                node = tree.topLevelItem(i)
-                found = value in node.text(0).casefold() or any(
-                    value in node.child(j).text(0).casefold() for j in range(node.childCount()))
-                node.setHidden(not found)
-                node.setExpanded(found and (bool(value) or i==0))
-        query.textChanged.connect(filter_groups)
-        line(layout,None,button(tr("common.close"),dialog.accept))
+        dialog = ConflictsDialog(self, key)
         dialog.exec()
+        dialog.deleteLater()
+
+    def content(self):
+        library = self.manager.lib
+        if not self.contents or self.contents.library is not library:
+            self.contents = Content(library)
+        return self.contents
+
+    def outdated(self, mod):
+        """Why a mod may be outdated, and what to do about it."""
+        count = sum(map(len, mod.get("changed", {}).values()))
+        if count:
+            reason = tr("outdated.changed_one") if count == 1 else tr("outdated.changed_many", count=count)
+        elif mod.get("before_major"):
+            reason = tr("outdated.before_major", name=mod["before_major"])
+        else:
+            return ""
+        return reason + "\n" + tr("outdated.advice")
 
     def start_test(self):
         enabled = self.data["enabled"]

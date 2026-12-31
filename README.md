@@ -109,29 +109,35 @@ Use **Menu → Folders** to check or change these locations.
 
 - Right-click a mod in either pane and select **Open mod folder** to show its directory in Explorer. Double-click the mod name for details.
 - **Hide in playlist** hides all entries in the current playlist from the library, including disabled ones.
-- Check **Updates** to filter the mod library. Click the cutoff next to it to choose one of three rules. Existing cutoff values carry over to the new filter.
+- Choose **Recently updated** or **May be outdated** to filter the mod library. With **Recently updated**, click the cutoff next to it to choose one of three rules. Existing cutoff values carry over to the new filter.
   - **Last updated after a game version** shows mods updated strictly after the Steam announcement timestamp. **Latest version** follows the newest numbered update or numbered hotfix after each **Sync Steam**. Choose a specific version to keep it pinned across syncs and restarts.
   - **Last updated after this date** starts at midnight on the following day in local time.
   - **At most this many game updates behind** includes the limit. A setting of 2 shows mods that are 0, 1 or 2 updates behind. Choose 0 for current mods only.
-- Mods without the required date or count are excluded while the filter is active. Use **Sync Steam** if release history is empty. The **May be outdated** filter is independent.
+- Mods without the required date or count are excluded while the filter is active. Use **Sync Steam** if release history is empty.
 - In **Load order**, uncheck a row to disable it or check it again to enable it. Space toggles the focused row. Disabled mods retain their positions and are excluded from launches, conflict checks and binary tests. Filter the right pane to show enabled, disabled or missing entries.
 - Sort the playlist view independently by **Name**, **Last updated** (newest first), or **Uploader**. Row numbers always show the saved load order. Switch back to **Load order** to reorder mods. Sorting leaves game launches and binary-test splits unchanged.
 - **Menu → Dark theme** switches the theme. Theme, hide and cutoff preferences persist in `data/settings.json` across playlists and restarts.
 
-## Clone local
+## Make an editable copy
 
-Right-click an installed Workshop mod in either pane and choose **Clone local**. The manager copies all files, including metadata and nested folders, into the local mods directory under Game Documents. A root file named `Example.acp` produces `mods/Example/`. Choose which name to use if there are multiple root ACP files. Existing directories are never overwritten. The Workshop subscription and load order stay unchanged.
+Right-click an installed Workshop mod in either pane and choose **Make editable copy**. The manager copies all files, including metadata and nested folders, into the local mods directory under Game Documents. A root file named `Example.acp` produces `mods/Example/`. Choose which name to use if there are multiple root ACP files. Existing directories are never overwritten. The Workshop subscription and load order stay unchanged.
 
 Find the copy with the **Local** filter. Disable the Workshop original before enabling the copy because they share the same internal package ID. The copy retains its installed update date until local files change. Subsequent Workshop updates do not modify it.
 
 ## Mods that may be outdated
 
-A mod is marked **May be outdated** when game files it edits (RPK packs) are newer than your installed copy of the mod. If your game runs fine, you don't need to do anything. If it breaks, update or disable these mods first. The **May be outdated** filter lists them.
+A mod stores a full copy of every game entry it edits. If a game update changes one of those entries, the mod's copy is out of date. The manager records the game's version of each edited entry when it first sees a version of a mod, then compares after every scan. A mod is marked **May be outdated** when:
 
-- This is a hint, not proof. A newer file might have changed unrelated entries, and reinstalling or verifying game files can also change their dates.
-- No mark does not prove compatibility either. Some file dates may be unknown.
-- Double-click a mod to see which files are newer, their dates, and how many game updates came out since the mod was last updated. **Rescan** refreshes file dates after a game update.
-- When Steam reports an update that is still pending, the file check uses the installed copy's date. The game update count uses the latest known Workshop date.
+- a game update changed an entry the mod edits, or
+- the mod edits game content and was last updated before the latest major game update, such as Manta.
+
+If your game runs fine, you don't need to do anything. If it breaks, update or disable these mods first. Game changes from before the manager first saw a mod cannot be detected. Records are kept in `data/game_entries.json` and start over when the mod is updated.
+
+## Mod contents
+
+Double-click a mod to see what it changes, by name and grouped by game file. Expand an entry to compare the mod with the current game, and with every other enabled mod that edits the same entry. **+** marks what only this mod has and **−** what only the other version has. New content the mod adds is listed below in one collapsed group.
+
+The files store properties by number, so plain values appear as, for example, **Setting 20: 10 → 12**. The format was worked out from installed files. Anything that cannot be read is reported as such. The manager never writes to game or mod files.
 
 ## Playlists
 
@@ -147,7 +153,7 @@ Before resolving differences and before the first synced edit of a session, the 
 
 - **Manage** creates a blank playlist, renames, duplicates, deletes or imports a fresh copy of a Paradox playset. Use **Rescan** to check for edits made in Paradox.
 - Choose **+** on the left to append a mod. Remove it with **×** on the right, Delete, or the left pane's checkmark. Drag rows in the unfiltered playlist, focus a row and press Alt + Up or Down, or right-click to move it to the top or end.
-- Both mod searches match only the displayed mod name, ignoring case. Both panes show the estimated number of releases behind, including for disabled entries. **Group by RPK** groups by verified game packs, including DLC. Mods may appear in several groups. The count is unique mods.
+- Both mod searches match only the displayed mod name, ignoring case. Both panes show the estimated number of releases behind, including for disabled entries. **Group by game file** groups by verified game packs, including DLC. Mods may appear in several groups. The count is unique mods.
 - **Rescan** reads installed files, local Steam records and Paradox playsets again. **Sync Steam** refreshes public metadata and patch history. The app never subscribes, unsubscribes, downloads mods or deletes their files. An old playlist can contain unavailable mods. Use its missing count to review them.
 
 ## Dependencies
@@ -164,9 +170,9 @@ Close the Paradox launcher before launching and keep Steam running. **Launch gam
 
 Check **Continue latest save** to launch directly into the game's last save using the Paradox launcher's `--continuelastsave` option. It applies to normal launches and test trials until you uncheck it or close the manager. Use a separate test save, since changing the active mods may prevent a save from loading.
 
-### Binary test
+### Find a broken mod
 
-Choose **Menu → Binary test** to start with the first half of the enabled mods in load order. Exit the game after each trial and choose **Worked** or **Failed**. On **Mod lists** the next trial starts automatically. On **Test grid** you can review the next group before launching.
+Choose **Menu → Find broken mod** to start with the first half of the enabled mods in load order. Exit the game after each trial and choose **Worked** or **Failed**. On **Mod lists** the next trial starts automatically. On **Test grid** you can review the next group before launching.
 
 - **Default** tests the halves separately. **Worked** switches to the other half. **Failed** splits the failing half. If both halves work separately, the result is inconclusive.
 - **Keep passing mods enabled (cumulative)** checks for interactions across halves. **Worked** keeps the current group enabled and adds half the remaining candidates. With eight mods, successful trials load 4, then 6, then 7, then all 8. **Failed** keeps the last working group and splits only the new additions. If adding one mod triggers the failure, it may be interacting with a mod already enabled or with a requirement.
@@ -189,8 +195,7 @@ Choose **Test selection** to run a manual trial. If a trial is awaiting a result
 ## Interpreting results
 
 - Each enabled mod in the load order shows whether it **Overrides** other mods, is **Overridden** by them, or **Both**. The game loads mods from top to bottom, so the lowest mod wins. Select a mod to highlight the ones it conflicts with, or hover over it for their names.
-- Double-click a mod to see the game content it changes, by name and grouped by game file, with the enabled mods that change the same entries and which one wins. Search the list or choose **Conflicts only**.
-- **Conflicts** lists the winner of each shared entry, grouped by game file (RPK). The reader uses the ACP override directory (field 38), follows each pack's entry records and compares the 64-bit target IDs in field 3. This avoids counting every embedded reference as an edit. It cross-checks IDs against installed RPKs for readable names. These binary layouts were inferred from local files and may change. Unverified IDs and file-only hooks are shown separately. A shared target cannot prove a property-level collision.
+- **Conflicts** lists the winner of each entry that enabled mods edit differently, grouped by game file (RPK). Expand an entry to compare the versions. Mods that make the same change do not conflict. The reader uses the ACP override directory (field 38), follows each pack's entry records and compares the 64-bit target IDs in field 3. This avoids counting every embedded reference as an edit. It cross-checks IDs against installed RPKs for readable names. These binary layouts were inferred from local files and may change. Unverified IDs and file-only hooks are shown separately. A shared target cannot prove a property-level collision.
 - The updates-behind count includes all recognized Steam releases and hotfixes, including unnumbered patches. Click **Patch history** in the footer to see them grouped by major update, with the number of enabled mods older than each release and a link to the patch notes. News titles are filtered to exclude previews and beta posts. Unannounced builds and unusual titles can be missed. Older mods can still work.
 - Subscription status comes from Steam's local Workshop manifest with launcher and disk fallbacks. It can lag the online account. Steam's [Workshop details API](https://partner.steamgames.com/doc/webapi/ISteamRemoteStorage) returns titles, creator IDs and timestamps. The [news API](https://partner.steamgames.com/doc/webapi/ISteamNews) supplies announcements. Results are cached in `data/steam.json`. Sync sends numeric Workshop IDs to Steam. Local mod names and files stay on this computer.
 - Uploader labels use a package author associated with the Steam creator or the numeric ID. Optionally, if the environment provides `STEAM_WEB_API_KEY`, sync also retrieves [Steam profile names](https://partner.steamgames.com/doc/webapi/ISteamUser). Local mod dates use file modification times.
@@ -209,5 +214,5 @@ Distribute `dist/AOW4MM-Windows-x64.zip`. A standalone `dist/AOW4MM.exe` and che
 - `aow4mm/ui/` holds the Qt windows, dialogs and controls. Images are in `ui/` and translations in `locales/`.
 - `tests/` holds the test suite, and `tools/` the build scripts and the virtual environment check.
 
- **Sources** shows the resolved paths. Run `.venv\Scripts\python.exe -m unittest -v` for all checks, including the offscreen Qt controls and simulated game launches. Run `.venv\Scripts\python.exe app.py` for the desktop app with console output.
+ **Menu → Folders** shows the resolved paths. Run `.venv\Scripts\python.exe -m unittest -v` for all checks, including the offscreen Qt controls and simulated game launches. Run `.venv\Scripts\python.exe app.py` for the desktop app with console output.
 

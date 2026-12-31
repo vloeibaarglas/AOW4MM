@@ -7,10 +7,14 @@ import tempfile
 import json
 import re
 import struct
+from hashlib import blake2b
 
 from aow4mm.i18n import Message, tr
 from aow4mm.locations import local_mods_dirs, suffix_paths
 from aow4mm import playsets
+
+
+ENTRY_ID = re.compile(r"\[#([0-9A-Fa-f]{16})\]")
 
 
 def u32(data, pos):
@@ -137,10 +141,13 @@ def package_names(data, root, budget=None):
     return result
 
 
-def package(data):
+def package(data, copies=None):
     """Only field 38 describes hooked packs. Field 26 also lists new packs.
     Entry field 3 identifies the target. Embedded references in field 1 can
     point into unrelated packs, so never treat them as additional edits.
+
+    copies, if given, receives the mod's version of each entry by (pack, id).
+    Entries stored without one are None.
     """
     info = {}
     hooks = {}
@@ -176,6 +183,10 @@ def package(data):
                         m = re.match(r"\[#([0-9A-Fa-f]{16})\]", target)
                         if m:
                             entries.add(m[1].upper())
+                            if copies is not None:
+                                size = item[2] - item[1] if 1 in item and 2 in item else 0
+                                budget.charge(max(size, 0) // 4096)
+                                copies[name, m[1].upper()] = data[item[1]:item[2]] if size > 0 else None
                         else:
                             info["partial"] = True
         elif b"\x04\x12@\0\x80" in data:
@@ -186,6 +197,32 @@ def package(data):
         for m in re.finditer(rb"[\w &+'.()-]{1,180}\.rpk\b", data, re.I):
             hooks.setdefault(m[0].decode().strip().upper(), set())
     return info, hooks
+
+
+def digest(data):
+    return blake2b(data, digest_size=8).hexdigest()
+
+
+def pack_entries(data):
+    """All entries of an RPK as {id: (name, content)}. ValueError if unknown."""
+    try:
+        if data[:4] != b"RPK\0":
+            raise ValueError(tr("acp.unknown_header"))
+        start = fields(data, 176)[13]
+        directory = data.index(b"\x02\x32\0\x33", start, start + 64)
+        body = fields(data, fields(data, directory)[0x33])
+        if 0x15 not in body:
+            return {}
+        starts = sorted(set(fields(data, body[0x15] + 3).values()))
+        result = {}
+        for pos, end in zip(starts, starts[1:] + [body.get(0x18, len(data))]):
+            record = fields(data, pos + 4)
+            match = ENTRY_ID.match(string(data, record[0x14])) if 0x14 in record else None
+            if match:
+                result[match[1].upper()] = (string(data, record[0x15]) if 0x15 in record else "", data[pos:end])
+        return result
+    except (IndexError, KeyError, struct.error) as error:
+        raise ValueError(str(error)) from error
 
 
 def base_entries(data, wanted):
@@ -308,7 +345,8 @@ class Library:
         self.doc, self.game, self.workshop = doc, game, workshop
         self.prefix = prefix
         self.mods, self.thumbs, self.names, self.warnings = {}, {}, {}, []
-        self.rpk_times = {}
+        # Game files that mods edit: paths, and a digest of every entry.
+        self.packs, self.base = {}, {}
         self.launcher_path = doc / "launcher-v2.sqlite"
         self.launcher = None
         try:
@@ -366,11 +404,16 @@ class Library:
             if name in wanted:
                 self.names.setdefault(name, {})
                 try:
-                    # One hook per pack, even if several resources are overridden.
-                    modified = int(path.stat().st_mtime)
-                    self.rpk_times[name] = max(modified, self.rpk_times.get(name, 0))
-                    if wanted[name]:
-                        self.names[name].update(base_entries(path.read_bytes(), wanted[name]))
+                    data = path.read_bytes()
+                    self.packs.setdefault(name, []).append(path)
+                    try:
+                        entries = pack_entries(data)
+                    except ValueError:
+                        self.names[name].update(base_entries(data, wanted[name]))
+                        continue
+                    self.base.setdefault(name, {}).update({uid: digest(content) for uid, (_, content) in entries.items()})
+                    self.names[name].update({uid: entries[uid][0] for uid in wanted[name]
+                                             if uid in entries and entries[uid][0]})
                 except OSError as error:
                     self.warnings.append(str(error))
         if not self.names and wanted:
@@ -387,9 +430,9 @@ class Library:
         except (OSError, ValueError):
             meta = {}
         info, hooks = {}, defaultdict(set)
-        packages, requires = [], []
+        packages, requires, copies = [], [], {}
         for acp in acps:
-            details, overrides = package(acp.read_bytes())
+            details, overrides = package(acp.read_bytes(), copies)
             if details.get("package"):
                 packages.append(details["package"])
             requires.extend(details.get("requires", []))
@@ -421,5 +464,6 @@ class Library:
                               packages=packages, requires=list(dict.fromkeys(requires)),
                               path=str(folder), missing=not acps, updated=updated, thumb=key in self.thumbs,
                               partial=info.get("partial", False), description=str(meta.get("short_description") or ""),
-                              hooks={k: sorted(v) for k, v in sorted(hooks.items())})
+                              hooks={k: sorted(v) for k, v in sorted(hooks.items())},
+                              prints={entry: digest(content) for entry, content in copies.items() if content})
 

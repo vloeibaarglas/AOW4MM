@@ -196,28 +196,18 @@ def warning_messages(cache):
     return messages
 
 
-def check_hooks(mod, rpk_times):
-    """Compare distinct game files with the installed mod to the nearest second."""
-    when = mod.get("installed") or mod.get("updated")
-    hooks = mod.get("hooks", {})
-    stale = [pack for pack in hooks if when and rpk_times.get(pack, 0) > when]
-    unknown = [pack for pack in hooks if not when or not rpk_times.get(pack)]
-    if stale:
-        label = tr("hooks.outdated_one" if len(stale) == 1 else "hooks.outdated_many", count=len(stale))
-        status = "stale"
-    elif unknown or mod.get("partial") or mod.get("missing"):
-        label, status = tr("hooks.unknown"), "unknown"
-    elif not hooks:
-        label, status = tr("hooks.none"), "none"
-    elif mod.get("behind"):
-        label, status = tr("hooks.current"), "current"
-    else:
-        label, status = tr("hooks.zero"), "current"
-    mod.update(stale=stale, unknown_hooks=unknown, hook_label=label, hook_status=status)
+def latest_major(patches):
+    """The newest named game update as (name, date), or None."""
+    for group in release_history(patches):
+        for release in group["releases"]:
+            if release["kind"] == "major":
+                return group["name"], release["date"]
+    return None
 
 
-def enrich(mods, cache, rpk_times=None):
+def enrich(mods, cache):
     patches = cache.get("patches", [])
+    major = latest_major(patches)
     result = {}
     # Keep one stable sort key per uploader even when package credits differ.
     aliases = {}
@@ -242,6 +232,8 @@ def enrich(mods, cache, rpk_times=None):
                            uploader=uploader or creator or tr("common.unknown"), creator=creator, updated=date,
                            installed=installed or stamp, source=source, behind=behind,
                            pending=bool(installed and stamp > installed))
-        check_hooks(result[key], rpk_times or {})
+        # A mod that edits no game content cannot hold outdated copies of it.
+        old = major[0] if major and date and date < major[1] and any(mod.get("hooks", {}).values()) else None
+        result[key].update(before_major=old, stale=bool(old or mod.get("changed")))
     return result
 

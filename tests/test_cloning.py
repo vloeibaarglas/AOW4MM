@@ -1,4 +1,4 @@
-"""Cloning and RPK-date checks use only temporary mock game and mod folders."""
+"""Cloning checks use only temporary mock game and mod folders."""
 from pathlib import Path
 import os
 import tempfile
@@ -7,7 +7,6 @@ from unittest.mock import patch
 
 from aow4mm import library
 from aow4mm.manager import Manager
-from aow4mm import steam
 from tests.test_manager import array, string, table
 
 
@@ -51,11 +50,9 @@ class CloneTests(unittest.TestCase):
         self.assertEqual(self.m.file.read_bytes(),before)
         mod = Manager(*self.paths).view()["mods"]["local:package name"]
         self.assertEqual(mod["installed"],2000)
-        self.assertEqual(mod["stale"],["HERO_EVENTS.RPK"])
         os.utime(dest/self.acp.name,(2100000000,2100000000))
         mod = Manager(*self.paths).view()["mods"]["local:package name"]
         self.assertEqual(mod["installed"],2100000000)
-        self.assertFalse(mod["stale"])
 
     def test_existing_folder_untouched(self):
         _, dest = self.m.clone_workshop("123")
@@ -122,27 +119,11 @@ class CloneTests(unittest.TestCase):
                 self.m.act(dict(op="manual", rev=self.m.rev, ids=[key, "123"]))
             self.assertEqual(popen.call_count, calls)
 
-    def test_compare_independent_of_steam_releases(self):
+    def test_pending_steam_update(self):
         m = self.m
-        self.assertEqual(m.lib.rpk_times,{"HERO_EVENTS.RPK":2500})
-        self.assertEqual(m.view()["mods"]["123"]["stale"],["HERO_EVENTS.RPK"])
         m.cache = {"patches":[{"date":4000}],"items":{"123":{"updated":3000}}}
         mod = m.view()["mods"]["123"]
         self.assertEqual(mod["behind"],1)
         self.assertTrue(mod["pending"])
-        self.assertEqual(mod["stale"],["HERO_EVENTS.RPK"])
         m.lib.mods["123"]["updated"] = 3000
-        self.assertEqual(m.view()["mods"]["123"]["hook_label"],"No newer game files")
-
-    def test_unknown_and_equal_dates(self):
-        mod = dict(updated=1000,behind=4,hooks={"X.RPK":[]})
-        steam.check_hooks(mod, {"X.RPK":1000})
-        self.assertEqual(mod["hook_status"],"current")
-        for changes in [dict(updated=0),dict(partial=True),dict(hooks={"MISSING.RPK":[]}),dict(hooks={})]:
-            unverified = mod | changes
-            steam.check_hooks(unverified,{"X.RPK":1000})
-            self.assertNotEqual(unverified["hook_status"],"current")
-        mod["hooks"]["Y.RPK"] = ["a","b"]
-        steam.check_hooks(mod,{"X.RPK":1000,"Y.RPK":1001})
-        self.assertEqual(mod["stale"],["Y.RPK"])
-
+        self.assertFalse(m.view()["mods"]["123"]["pending"])

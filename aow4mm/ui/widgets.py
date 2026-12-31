@@ -509,11 +509,11 @@ class ModList(QTreeWidget):
         if item and (key := item.data(0, KEY)):
             op = self.zone(point)
             conflict = self.owner.conflict_tip(key) if self.right else ""
+            outdated = self.owner.outdated(self.owner.mod(key))
+            extra = "".join(f"\n\n{text}" for text in (outdated, conflict) if text)
             item.setToolTip(0, {"remove":tr("mod.remove"), "toggle":tr("mod.toggle"),
                                 "add":tr("mod.remove") if key in self.owner.positions else tr("mod.add"),
-                                "details":tr("mod.outdated_tooltip" if self.owner.mod(key).get("stale")
-                                             else "mod.tooltip", name=item.text(0))
-                                + (f"\n\n{conflict}" if conflict else "")}[op])
+                                "details":tr("mod.tooltip", name=item.text(0)) + extra}[op])
             self.viewport().setCursor(Qt.PointingHandCursor if op != "details" else Qt.ArrowCursor)
 
     def mousePressEvent(self, event):

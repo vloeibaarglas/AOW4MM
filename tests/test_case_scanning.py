@@ -39,13 +39,12 @@ class CaseScanning(unittest.TestCase):
         pack = self.game / "Content/Packs/TEST.RPK"
         pack.parent.mkdir()
         pack.write_bytes(b"pack")
-        os.utime(pack, (2500, 2500))
         lib = self.scan()
         self.assertIn("local:upper", lib.mods)
         self.assertFalse(lib.mods["local:upper"]["missing"])
         self.assertEqual(lib.thumbs["local:upper"], folder / "Thumbnail.PNG")
         self.assertIn("123", lib.mods)
-        self.assertEqual(lib.rpk_times, {"TEST.RPK": 2500})
+        self.assertEqual(lib.packs, {"TEST.RPK": [pack]})
 
     def test_no_local_mods_folder_is_normal(self):
         def missing():

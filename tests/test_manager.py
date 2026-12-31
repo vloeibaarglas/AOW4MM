@@ -402,8 +402,8 @@ class Sandbox(unittest.TestCase):
         mods = {key: dict(hooks={"a.rpk": ids}) for key, ids in
                 (("1", ["x"]), ("2", ["x", "y"]), ("3", ["x"]), ("4", ["x"]))}
         self.assertEqual(manager.content_changes(mods, ["1", "2", "3"], "2"),
-                         {"a.rpk": [("x", ["1"], ["3"]), ("y", [], [])]})
-        self.assertEqual(manager.content_changes(mods, ["1", "2"], "4"), {"a.rpk": [("x", ["1", "2"], [])]})
+                         {"a.rpk": [("x", ["1"], ["3"], []), ("y", [], [], [])]})
+        self.assertEqual(manager.content_changes(mods, ["1", "2"], "4"), {"a.rpk": [("x", ["1", "2"], [], [])]})
         self.assertEqual(manager.content_changes(mods, ["1"], "gone"), {})
 
     def test_disabled_conflicts(self):
