@@ -1,5 +1,5 @@
 """Native playlist editor. All changes to the game go through Manager."""
-from collections import Counter, defaultdict
+from collections import defaultdict
 from copy import deepcopy
 from pathlib import Path
 import sys
@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDateEdit, QDialog,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from aow4mm.i18n import tr
-from aow4mm.manager import (ROOT, EnableRequired, RefreshCancelled, conflicts, matches_update_filter, save,
+from aow4mm.manager import (ROOT, EnableRequired, RefreshCancelled, conflicts, matches_update_filter, overrides, save,
                      test_statuses, trial_order, trial_parts)
 from aow4mm.library import Library, suffix_paths
 from aow4mm.ui.folders import FolderDialog
@@ -156,6 +156,7 @@ class Window(QMainWindow):
         self.right = ModList(self,True)
         self.left.action.connect(self.mod_action)
         self.right.action.connect(self.mod_action)
+        self.right.currentItemChanged.connect(lambda *_: self.right.viewport().update())
         self.build_library()
         self.build_order()
         self.split.setSizes([690,640])
@@ -437,7 +438,7 @@ class Window(QMainWindow):
         self.positions = {key:i for i,key in enumerate(self.ids,1)}
         self.off = set(d["disabled"].get(d["current"],[]))
         self.groups = conflicts(self.mods,d["enabled"])
-        self.hits = Counter(key for _,_,shared in self.groups for owners in shared.values() for key in owners)
+        self.beats, self.loses_to = overrides(self.groups)
         self.absent = [k for k in self.ids if self.mod(k).get("missing")]
         self.playlist.clear()
         self.playlist.addItems(list(d["lists"]))
@@ -1012,6 +1013,15 @@ class Window(QMainWindow):
     def names(self,ids):
         return "  ·  ".join(self.mod(k)["name"] for k in ids)
 
+    def conflict_tip(self,key):
+        lines = []
+        for text, others in (("conflicts.beats", self.beats), ("conflicts.loses_to", self.loses_to)):
+            keys = sorted(others.get(key, ()), key=self.positions.get)
+            if keys:
+                more = tr("conflicts.more", count=len(keys)-5) if len(keys) > 5 else ""
+                lines.append(tr(text, names=self.names(keys[:5]) + more))
+        return "\n".join(lines)
+
     def show_conflicts(self,key=None):
         dialog,layout = self.dialog(tr("conflicts.title"),820,565)
         groups = [(file,keys,{uid:list_ for uid,list_ in shared.items() if not key or key in list_})
@@ -1032,7 +1042,8 @@ class Window(QMainWindow):
             node = QTreeWidgetItem(tree,[tr("conflicts.group", file=file, count=len(keys), description=desc)])
             QTreeWidgetItem(node,[self.names(keys)])
             for uid,owners in shared.items():
-                QTreeWidgetItem(node,[self.entry(file,uid)+"\n"+self.names(owners)])
+                QTreeWidgetItem(node,[self.entry(file,uid)+"\n"+tr(
+                    "conflicts.winner", winner=self.names(owners[-1:]), losers=self.names(owners[:-1]))])
             node.setExpanded(i==0)
         def filter_groups(value):
             value = value.casefold()

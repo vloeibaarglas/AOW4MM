@@ -2,7 +2,8 @@
 from functools import lru_cache
 
 from PySide6.QtCore import QDateTime, QLocale, QRect, QSize, Qt, QTranslator, Signal
-from PySide6.QtGui import QActionGroup, QColor, QFont, QIcon, QImageReader, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtGui import (QActionGroup, QColor, QFont, QFontMetrics, QIcon, QImageReader, QPainter,
+                           QPainterPath, QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
                                QPushButton, QStyle, QStyledItemDelegate, QTreeWidget, QTreeWidgetItem)
 from aow4mm.i18n import LEGACY, languages, select_language, tr
@@ -345,7 +346,12 @@ class Rows(QStyledItemDelegate):
         painter.setClipRect(rect)
         painter.setRenderHint(QPainter.Antialiasing)
         selected = opt.state & QStyle.State_Selected
-        painter.fillRect(rect, soft if selected else hover if opt.state & QStyle.State_MouseOver else paper)
+        # Relation to the selected mod in the load order.
+        current = owner.right.currentItem() if right and not selected else None
+        chosen = current.data(0, KEY) if current and current.isSelected() else None
+        wins = key in owner.loses_to.get(chosen, ())
+        loses = key in owner.beats.get(chosen, ())
+        painter.fillRect(rect, soft if selected else warm if wins else hover if loses or opt.state & QStyle.State_MouseOver else paper)
         if selected:
             painter.fillRect(rect.x(), y, 3, rect.height(), accent)
 
@@ -380,12 +386,19 @@ class Rows(QStyledItemDelegate):
         painter.drawPixmap(pic, thumbnail(owner.manager.lib.thumbs.get(key)))
         painter.restore()
         x += 54
-        detail = ""
+        detail, detail_color = "", amber
         if right:
             if disabled:
                 detail = tr("mod.disabled")
-            elif key in owner.hits:
-                detail = tr("mod.shared", count=owner.hits[key])
+            elif wins or loses:
+                detail = tr("conflicts.wins_selected" if wins else "conflicts.loses_selected")
+                detail_color = amber if wins else accent
+            elif key in owner.beats and key in owner.loses_to:
+                detail = tr("conflicts.badge_both")
+            elif key in owner.beats:
+                detail, detail_color = tr("conflicts.badge_beats"), accent
+            elif key in owner.loses_to:
+                detail = tr("conflicts.badge_loses")
             stop = end-84
         else:
             stop = end-49
@@ -402,8 +415,12 @@ class Rows(QStyledItemDelegate):
                   uploader=mod.get("uploader",""), date=stamp(mod.get("updated")))
         text(QRect(x,y+10,stop-x,22), mod["name"], muted if disabled and right else ink, 14, True)
         if detail:
-            detail_width = 59
-            text(QRect(x,y+33,detail_width,20), detail, muted if disabled else amber,12,True)
+            font = QFont()
+            font.setFamilies(ui_support.font_families("sans"))
+            font.setPixelSize(12)
+            font.setWeight(QFont.DemiBold)
+            detail_width = min(QFontMetrics(font).horizontalAdvance(detail) + 12, max(59, stop-x))
+            text(QRect(x,y+33,detail_width,20), detail, muted if disabled else detail_color,12,True)
             x += detail_width
         text(QRect(x,y+33,stop-x,20), tr("mod.missing_disk") if missing else info, amber if missing else muted)
         if right:
@@ -484,10 +501,12 @@ class ModList(QTreeWidget):
         item = self.itemAt(point)
         if item and (key := item.data(0, KEY)):
             op = self.zone(point)
+            conflict = self.owner.conflict_tip(key) if self.right else ""
             item.setToolTip(0, {"remove":tr("mod.remove"), "toggle":tr("mod.toggle"),
                                 "add":tr("mod.remove") if key in self.owner.positions else tr("mod.add"),
                                 "details":tr("mod.outdated_tooltip" if self.owner.mod(key).get("stale")
-                                             else "mod.tooltip", name=item.text(0))}[op])
+                                             else "mod.tooltip", name=item.text(0))
+                                + (f"\n\n{conflict}" if conflict else "")}[op])
             self.viewport().setCursor(Qt.PointingHandCursor if op != "details" else Qt.ArrowCursor)
 
     def mousePressEvent(self, event):

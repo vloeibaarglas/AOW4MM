@@ -282,6 +282,26 @@ class NativeTests(unittest.TestCase):
             next(a for a in w.playlist_menu().actions() if a.text().startswith("Delete")).trigger()
         self.assertEqual(list(w.data["lists"]), ["My playlist"])
 
+    def test_conflicts_show_the_winner(self):
+        from PySide6.QtWidgets import QTreeWidget
+        w = self.w
+        for key in ("2", "3"):
+            w.manager.lib.mods[key]["hooks"] = {"Pack.rpk": ["abc"]}
+        w.render()
+        self.assertEqual((w.conflict_tip("2"), w.conflict_tip("3")),
+                         (f"Overridden by: {w.mod('3')['name']}", f"Overrides: {w.mod('2')['name']}"))
+        shown = []
+        def read(dialog):
+            tree = dialog.findChild(QTreeWidget)
+            shown.append(tree.topLevelItem(0).child(1).text(0))
+        with patch("aow4mm.ui.desktop.QDialog.exec", read):
+            w.show_conflicts()
+        self.assertIn(f"Wins: {w.mod('3')['name']}\nOverridden: {w.mod('2')['name']}", shown[0])
+        w.act("order", ids=["3", "2"])
+        self.assertTrue(w.conflict_tip("2").startswith("Overrides"))
+        w.act("toggle", key="3")
+        self.assertEqual(w.conflict_tip("2"), "")
+
     def test_only_outdated_mods_say_what_to_do(self):
         w = self.w
         tree = w.right

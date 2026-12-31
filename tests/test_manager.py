@@ -391,6 +391,13 @@ class Sandbox(unittest.TestCase):
         self.assertEqual(json.loads(self.config.read_bytes())["enabledMods"],[])
         self.exit()
 
+    def test_last_loaded_mod_wins(self):
+        mods = {key: dict(hooks={"a.rpk": ids}) for key, ids in
+                (("1", ["x", "y"]), ("2", ["x"]), ("3", ["x", "y"]), ("4", ["z"]))}
+        beats, loses_to = manager.overrides(manager.conflicts(mods, ["3", "2", "1", "4"]))
+        self.assertEqual(beats, {"1": {"3": 2, "2": 1}, "2": {"3": 1}})
+        self.assertEqual(loses_to, {"3": {"1": 2, "2": 1}, "2": {"1": 1}})
+
     def test_disabled_conflicts(self):
         mods = {k:{"hooks":{"ONE.RPK":["abc"]}} for k in "12"}
         self.assertEqual(manager.conflicts(mods,self.m.enabled())[0][2],{"abc":["1","2"]})

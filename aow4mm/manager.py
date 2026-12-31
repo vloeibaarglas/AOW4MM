@@ -1,9 +1,10 @@
 """Playlist state and reversible direct game launches."""
 from pathlib import Path
 from base64 import b64encode, b64decode
+from itertools import combinations
 from hashlib import sha256
 from datetime import date
-from collections import defaultdict
+from collections import Counter, defaultdict
 from copy import deepcopy
 import json
 import math
@@ -67,6 +68,21 @@ def conflicts(mods, enabled):
     groups = [(pack, keys, {uid: owners for uid, owners in resources[pack].items() if len(owners) > 1})
               for pack, keys in files.items() if len(keys) > 1]
     return sorted(groups, key=lambda group: (-len(group[2]), -len(group[1]), group[0]))
+
+
+def overrides(groups):
+    """Count shared entries per mod pair as (beats, loses_to).
+
+    The game loads mods from top to bottom and the last one to edit an entry
+    wins. conflicts() lists the owners of each entry in load order.
+    """
+    beats, loses_to = defaultdict(Counter), defaultdict(Counter)
+    for _, _, shared in groups:
+        for owners in shared.values():
+            for loser, winner in combinations(owners, 2):
+                beats[winner][loser] += 1
+                loses_to[loser][winner] += 1
+    return dict(beats), dict(loses_to)
 
 
 def atomic(path, data):
