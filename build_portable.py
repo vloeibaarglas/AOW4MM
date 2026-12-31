@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "dist"
 WORK = ROOT / "build"
 NAME = "AOW4MM"
-SOURCE = ["app.py", "desktop.py", "folders.py", "library.py", "locations.py", "manager.py", "playsets.py", "playlist_dialog.py", "test_playsets.py",
+SOURCE = ["app.py", "desktop.py", "folders.py", "launch_dialog.py", "library.py", "locations.py", "manager.py", "playsets.py", "playlist_dialog.py", "test_playsets.py",
           "steam.py", "widgets.py", "test_manager.py", "test_desktop.py", "test_locations.py",
           "test_cloning.py", "i18n.py", "test_i18n.py", "test_build_portable.py", "locales/en.json",
           "build_portable.py", "requirements.txt", "requirements-build.txt",

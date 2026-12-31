@@ -16,11 +16,12 @@ from manager import (ROOT, EnableRequired, RefreshCancelled, conflicts, matches_
                      test_statuses, trial_order, trial_parts)
 from library import Library, suffix_paths
 from folders import FolderDialog
+from launch_dialog import LaunchDialog
 from playsets import Diverged
 from playlist_dialog import PlaylistDialog
 import steam
 import ui_support
-from widgets import (TEST_COLORS, TEST_LABELS, LanguagePicker, ModGrid, ModList,
+from widgets import (TEST_COLORS, TEST_LABELS, LanguageMenu, ModGrid, ModList,
                      button, combo, label, line, stamp, theme, thumbnail)
 
 
@@ -108,16 +109,13 @@ class Window(QMainWindow):
         header = QVBoxLayout(banner)
         logo = label("")
         logo.setPixmap(QIcon(str(ROOT / "ui/crest.svg")).pixmap(40,40))
-        self.language = language or LanguagePicker(manager.file.parent.parent, self.prefs.get("language"))
-        self.language.currentIndexChanged.connect(self.change_language)
+        self.language = language or LanguageMenu(manager.file.parent.parent, self.prefs.get("language"))
+        self.language.chosen.connect(self.change_language)
         self.language.catalogChanged.connect(self.apply_language)
-        self.dark = button("", self.toggle_theme)
-        self.dark.setCheckable(True)
-        self.dark.setChecked(self.prefs["dark"])
-        self.sync = self.caption(button("", lambda: self.refresh("sync")), "steam.sync")
+        self.menu_button = self.caption(button(""), "menu.button")
+        self.menu_button.setMenu(self.build_menu())
         line(header, logo, self.caption(label("", "brand"), "app.game"), self.caption(label("", "tag"), "app.tag"),
-             None, self.language, self.dark, self.sync, self.caption(button("", self.folders), "folders.button"),
-             self.caption(button("", self.sources), "sources.button"), margin=13, gap=13)
+             None, self.menu_button, margin=13, gap=13)
         layout.addWidget(banner)
         main = QVBoxLayout()
         main.setContentsMargins(22,16,22,8)
@@ -128,20 +126,12 @@ class Window(QMainWindow):
         self.playlist.setMinimumWidth(180)
         self.playlist.setMaximumWidth(340)
         self.playlist.textActivated.connect(lambda name: self.act("select", name=name))
-        self.new = self.caption(button("", lambda: self.naming("new")), "playlist.new_button")
         self.manage = self.caption(button("", self.manage_menu), "playlist.manage")
-        self.test_button = self.caption(button("", self.start_test), "test.start")
         self.continue_game = self.caption(QCheckBox(), "launch.continue_save", "launch.continue_tip")
         self.continue_game.toggled.connect(self.launch_label)
         self.launch = button("", lambda: self.act("launch"), "launch")
-        self.backend = self.picker(["launch.backend.proton", "launch.backend.umu",
-                                    "launch.backend.applaunch"])
-        self.backend.setCurrentIndex(
-            ("proton", "umu", "applaunch").index(self.prefs["launch_backend"]))
-        self.backend.currentIndexChanged.connect(self.change_backend)
-        self.backend.setVisible(sys.platform.startswith("linux"))
-        line(main, self.caption(label("", "muted"), "playlist.label"), self.playlist, self.manage, self.new,
-             None, self.test_button, self.continue_game, self.backend, self.launch)
+        line(main, self.caption(label("", "muted"), "playlist.label"), self.playlist, self.manage,
+             None, self.continue_game, self.launch)
         self.trial = QFrame()
         self.trial.setObjectName("panel")
         trial = QVBoxLayout(self.trial)
@@ -184,6 +174,30 @@ class Window(QMainWindow):
         self.timer.timeout.connect(self.tick)
         self.timer.start(1400)
 
+    def build_menu(self):
+        """Everything that is not needed to edit a playlist and play it."""
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+
+        def add(key, run, tip=None):
+            action = self.caption(menu.addAction(""), key, tip)
+            action.triggered.connect(lambda checked=False: run())
+            return action
+        self.test_action = add("test.start", self.start_test, "menu.test_tip")
+        add("tabs.grid", lambda: self.tabs.setCurrentIndex(1))
+        menu.addSeparator()
+        self.sync = add("steam.sync", lambda: self.refresh("sync"))
+        if sys.platform.startswith("linux"):
+            self.options = add("menu.options", self.launch_options)
+        add("folders.button", self.folders)
+        add("sources.button", self.sources)
+        menu.addSeparator()
+        self.dark = add("theme.dark", self.toggle_theme)
+        self.dark.setCheckable(True)
+        self.dark.setChecked(self.prefs["dark"])
+        menu.addMenu(self.language)
+        return menu
+
     def caption(self, widget, key, tip=None):
         self.captions.append((widget, key, tip))
         return widget
@@ -197,9 +211,8 @@ class Window(QMainWindow):
 
     def translate_controls(self):
         self.setWindowTitle(tr("app.title"))
-        self.language.setAccessibleName(tr("language.label"))
-        self.language.setToolTip(tr("language.tip", folder=self.language.root / "locales"))
-        self.dark.setText(tr("theme.light" if self.prefs["dark"] else "theme.dark"))
+        self.language.setTitle(tr("language.label"))
+        self.language.menuAction().setToolTip(tr("language.tip", folder=self.language.root / "locales"))
         self.tabs.setTabText(0, tr("tabs.lists"))
         self.tabs.setTabText(1, tr("tabs.grid"))
         self.grid.setAccessibleName(tr("grid.accessible"))
@@ -216,14 +229,14 @@ class Window(QMainWindow):
             for i in range(picker.count()):
                 picker.setItemText(i, tr(picker.itemData(i)))
 
-    def change_language(self):
-        code = self.language.currentData()
+    def change_language(self, code):
         try:
             self.manager.settings(language=code)
         except (ValueError, OSError) as exc:
-            self.language.refresh(self.prefs.get("language"))
+            self.language.select(self.language.code)
             self.error(exc)
             return
+        self.language.select(code)
         self.apply_language()
 
     def apply_language(self):
@@ -231,14 +244,16 @@ class Window(QMainWindow):
         self.translate_controls()
         self.render()
 
-    def change_backend(self):
-        backend = ("proton", "umu", "applaunch")[self.backend.currentIndex()]
+    def launch_options(self):
+        dialog = LaunchDialog(self.prefs, self)
         try:
-            self.manager.settings(launch_backend=backend)
+            if dialog.exec():
+                self.manager.settings(**dialog.values())
+                self.prefs = self.manager.prefs
         except (ValueError, OSError) as exc:
             self.error(exc)
-            return
-        self.prefs = self.manager.prefs
+        finally:
+            dialog.deleteLater()
 
     def launch_label(self):
         text = tr("launch.continue") if self.continue_game.isChecked() else tr("launch.game")
@@ -296,6 +311,8 @@ class Window(QMainWindow):
         self.act("manual", ids=[key for key in self.ids if key in self.draft])
 
     def show_grid(self):
+        # The tabs only matter around a test; the menu opens the grid otherwise.
+        self.tabs.tabBar().setVisible(bool(self.test) or self.tabs.currentIndex() == 1)
         if self.tabs.currentIndex() != 1:
             return
         t = self.test or {}
@@ -432,7 +449,7 @@ class Window(QMainWindow):
         self.missing.setText(tr("playlist.missing", count=len(self.absent)))
         refreshing = bool(self.worker)
         self.clear.setEnabled(bool(self.ids) and not self.test and not refreshing)
-        for w in [self.playlist,self.manage,self.new]:
+        for w in [self.playlist,self.manage]:
             w.setEnabled(not self.test and not refreshing)
         for w in [self.sync,self.scan,self.language,self.dark,self.continue_game]:
             w.setEnabled(not refreshing)
@@ -442,7 +459,7 @@ class Window(QMainWindow):
         can_launch = not (refreshing or d["busy"] or set(self.absent)-self.off or (self.test and not self.test.get("paused")))
         self.launch.setEnabled(can_launch)
         self.launch.setToolTip(tr("launch.missing_tip") if set(self.absent)-self.off else tr("launch.tip"))
-        self.test_button.setEnabled(can_launch and not self.test and bool(d["enabled"]))
+        self.test_action.setEnabled(can_launch and not self.test and bool(d["enabled"]))
         self.show_trial()
         self.show_grid()
         self.patch_link.setText(tr("patches.button", count=len(d['patches'])))
@@ -532,7 +549,6 @@ class Window(QMainWindow):
     def toggle_theme(self):
         self.manager.settings(dark=self.dark.isChecked())
         self.prefs = self.manager.prefs
-        self.dark.setText(tr("theme.light") if self.prefs["dark"] else tr("theme.dark"))
         self.colors = theme(self.prefs["dark"])
         for tree in [self.left,self.right,self.grid]:
             tree.viewport().update()
@@ -760,6 +776,8 @@ class Window(QMainWindow):
             self.error(tr("app.wait_refresh"))
             return
         menu = QMenu(self)
+        menu.addAction(tr("playlist.create")).triggered.connect(lambda: self.naming("new"))
+        menu.addSeparator()
         menu.addAction(tr("playlist.sync_menu")).triggered.connect(lambda: self.check_playlists(manual=True))
         for key, op in [("playlist.rename_menu", "rename"), ("playlist.duplicate_menu", "copy"),
                         ("playlist.import_menu", "import")]:

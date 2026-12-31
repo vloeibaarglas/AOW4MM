@@ -41,7 +41,7 @@ A (Hopefully) better launcher than the vanilla one, meant for large modded playt
 
 ## Portable Windows download
 
-Extract **AOW4MM-Windows-x64.zip** into a writable folder and run **AOW4MM.exe**. Python and Qt are included. The app creates its own `data` folder beside the executable on first run. To keep your existing playlists, exit the game and manager, then put the new executable beside your existing `data` folder. Keep this folder when upgrading. Click **Sync Steam** on first use to populate Workshop and release metadata.
+Extract **AOW4MM-Windows-x64.zip** into a writable folder and run **AOW4MM.exe**. Python and Qt are included. The app creates its own `data` folder beside the executable on first run. To keep your existing playlists, exit the game and manager, then put the new executable beside your existing `data` folder. Keep this folder when upgrading. Choose **Menu → Sync Steam** on first use to populate Workshop and release metadata.
 
 ## Running from source
 
@@ -55,15 +55,23 @@ Run **./start-aow4mm.sh** from the source folder. It picks the first working opt
 
 For a desktop launcher, symlink the script into `~/.local/bin/`, copy `ui/crest.svg` to `~/.local/share/icons/hicolor/scalable/apps/aow4mm.svg`, and copy `aow4mm.desktop` to `~/.local/share/applications/`.
 
-Age of Wonders 4 has no native Linux build; on Linux it runs through Steam Proton. The manager itself runs natively: it discovers the Steam library and the game's Proton prefix, reads and writes the prefix `Documents` folder, and launches `AOW4.exe` directly through the Proton build Steam assigned to the game (umu-launcher and `steam -applaunch` are selectable fallback backends in Settings). An AppImage can be built from source with `python3 build_appimage.py`; it keeps its data under `$XDG_DATA_HOME/aow4mm`. Design notes and the port plan are in [`docs/linux-port.md`](docs/linux-port.md).
+Age of Wonders 4 has no native Linux build; on Linux it runs through Steam Proton. The manager itself runs natively: it discovers the Steam library and the game's Proton prefix, reads and writes the prefix `Documents` folder, and launches `AOW4.exe` directly through the Proton build Steam assigned to the game (umu-launcher and `steam -applaunch` are selectable fallback backends under **Menu → Launch options**). An AppImage can be built from source with `python3 build_appimage.py`; it keeps its data under `$XDG_DATA_HOME/aow4mm`. Design notes and the port plan are in [`docs/linux-port.md`](docs/linux-port.md).
+
+#### Launch options
+
+**Menu → Launch options** (Linux only) selects the launch backend and can run the game inside [Gamescope](https://github.com/ValveSoftware/gamescope).
+
+- **Run in Gamescope** renders the game below the output resolution and scales it up with **AMD FSR 1**, **NVIDIA Image Scaling** or a plain filter. This happens outside the game and works on any graphics card. Pick a render scale, sharpness, frame rate and window mode, and add any other Gamescope flags under **Extra arguments**. For example, `--force-grab-cursor` can help with edge scrolling.
+- **Proton upgrade** sets `PROTON_DLSS_UPGRADE` or `PROTON_FSR4_UPGRADE`. GE-Proton and Proton-CachyOS use these to replace the DLSS or FSR 3.1 files of games that include them. Age of Wonders 4 currently includes neither, so the setting has no effect unless a game update or mod adds them.
+- With the **Steam (Paradox launcher)** backend, Steam starts the game, so these settings are not applied. Enter the equivalent in the game's launch options in Steam, such as `gamescope -W 2560 -H 1440 -w 1706 -h 960 -F fsr -f -- %command%`.
 
 ## Custom translations
 
-Use the language picker beside the theme button in the top bar. English is included. The manager remembers your selection in `data/settings.json`.
+Use **Menu → Language**. English is included. The manager remembers your selection in `data/settings.json`.
 
-To add a translation, save a UTF-8 JSON file such as `fr.json` in the `locales` folder beside `AOW4MM.exe` or `app.py`. Create the folder if needed. The picker scans that folder at startup and each time you open it. Select a language to apply it immediately.
+To add a translation, save a UTF-8 JSON file such as `fr.json` in the `locales` folder beside `AOW4MM.exe` or `app.py`. Create the folder if needed. The menu scans that folder at startup and each time you open it. Select a language to apply it immediately.
 
-Use [`locales/en.json`](locales/en.json) in the source tree or `source/locales/en.json` in the portable ZIP as a template. Reserve `en.json` for English. Set `language.name` to the name you want to see in the picker. If you omit it, the picker uses the filename without the extension.
+Use [`locales/en.json`](locales/en.json) in the source tree or `source/locales/en.json` in the portable ZIP as a template. Reserve `en.json` for English. Set `language.name` to the name you want to see in the menu. If you omit it, the menu uses the filename without the extension.
 
 For example, this file translates three labels and leaves the rest in English.
 
@@ -76,7 +84,7 @@ For example, this file translates three labels and leaves the rest in English.
 }
 ```
 
-Keep the keys and the names inside braces unchanged. You can reorder placeholders and use `\n` for a line break. Missing, empty or incorrectly formatted entries fall back to English. The picker skips unreadable files and files without any valid entries. If your selected file is missing, the app uses English.
+Keep the keys and the names inside braces unchanged. You can reorder placeholders and use `\n` for a line break. Missing, empty or incorrectly formatted entries fall back to English. The menu skips unreadable files and files without any valid entries. If your selected file is missing, the app uses English.
 
 An existing `data/translation.json` still works. It appears as **Custom** unless you give it a language name. The manager uses it by default until you choose a language.
 
@@ -90,7 +98,7 @@ Close the manager and game before moving the entire AOW4MM folder, including `da
 
 On startup it checks the Windows Documents location, including redirected folders, and searches Steam's configured libraries. The game installation and Workshop downloads can be on separate drives. If a required folder is missing or a saved path is invalid, the folder picker opens before any playlist is loaded.
 
-Use **Folders** in the header to check or change these locations.
+Use **Menu → Folders** to check or change these locations.
 
 - **Game Documents** is normally `Documents/Paradox Interactive/Age of Wonders 4`. Select the folder containing the local `mods` directory and launcher data. The manager writes `content_load.json` here during play.
 - **Game installation** contains `AOW4.exe`.
@@ -109,7 +117,7 @@ Use **Folders** in the header to check or change these locations.
 - Mods without the required date or count are excluded while the filter is active. Use **Sync Steam** if release history is empty. Amber age labels flag mods outside the cutoff in either pane. **Newer RPKs** stays independent.
 - In **Load order**, uncheck a row to disable it or check it again to enable it. Space toggles the focused row. Disabled mods retain their positions and are excluded from launches, conflict checks and binary tests. Filter the right pane to show enabled, disabled or missing entries.
 - Sort the playlist view independently by **Name**, **Last updated** (newest first), or **Uploader**. Row numbers always show the saved load order. Switch back to **Load order** to reorder mods. Sorting leaves game launches and binary-test splits unchanged.
-- The header switches between **Dark theme** and **Light theme**. Theme, hide and cutoff preferences persist in `data/settings.json` across playlists and restarts.
+- **Menu → Dark theme** switches the theme. Theme, hide and cutoff preferences persist in `data/settings.json` across playlists and restarts.
 
 ## Clone local
 
@@ -138,7 +146,7 @@ After sync, editing, renaming, duplicating, deleting and switching playlists aut
 
 Before resolving differences and before the first synced edit of a session, the manager saves a pair of backups under `data/backups/playlists-…`. The SQLite backup contains private launcher data. Keep it local. If the launcher database does not exist, edits save locally. Run the launcher once, close it and select **Rescan** to connect. If the database is locked or unreadable, close the launcher and retry.
 
-- Use **New playlist** for a blank list. **Manage** renames, duplicates, deletes or imports a fresh copy of a Paradox playset. Use **Rescan** to check for edits made in Paradox.
+- **Manage** creates a blank playlist, renames, duplicates, deletes or imports a fresh copy of a Paradox playset. Use **Rescan** to check for edits made in Paradox.
 - Choose **+** on the left to append a mod. Remove it with **×** on the right, Delete, or the left pane's checkmark. Drag rows in the unfiltered playlist, focus a row and press Alt + Up or Down, or right-click to move it to the top or end.
 - Both mod searches match only the displayed mod name, ignoring case. Both panes show the estimated number of releases behind, including for disabled entries. **Group by RPK** groups by verified game packs, including DLC. Mods may appear in several groups. The count is unique mods.
 - **Rescan** reads installed files, local Steam records and Paradox playsets again. **Sync Steam** refreshes public metadata and patch history. The app never subscribes, unsubscribes, downloads mods or deletes their files. An old playlist can contain unavailable mods. Use its missing count to review them.
@@ -159,7 +167,7 @@ Check **Continue latest save** to launch directly into the game's last save usin
 
 ### Binary test
 
-Click **Binary test** to start with the first half of the enabled mods in load order. Exit the game after each trial and choose **Worked** or **Failed**. On **Mod lists** the next trial starts automatically. On **Test grid** you can review the next group before launching.
+Choose **Menu → Binary test** to start with the first half of the enabled mods in load order. Exit the game after each trial and choose **Worked** or **Failed**. On **Mod lists** the next trial starts automatically. On **Test grid** you can review the next group before launching.
 
 - **Default** tests the halves separately. **Worked** switches to the other half. **Failed** splits the failing half. If both halves work separately, the result is inconclusive.
 - **Keep passing mods enabled (cumulative)** checks for interactions across halves. **Worked** keeps the current group enabled and adds half the remaining candidates. With eight mods, successful trials load 4, then 6, then 7, then all 8. **Failed** keeps the last working group and splits only the new additions. If adding one mod triggers the failure, it may be interacting with a mod already enabled or with a requirement.
@@ -170,7 +178,7 @@ After closing the game, choose **Pause test** to play with the full enabled play
 
 ### Test grid
 
-The grid shows the current playlist in load order. Dimmed icons marked **Off** are disabled in the saved playlist. Hover over an icon for its name and status.
+Open it from **Menu → Test grid**, or from the tabs that appear while a test is active. The grid shows the current playlist in load order. Dimmed icons marked **Off** are disabled in the saved playlist. Hover over an icon for its name and status.
 
 - **Green** means the mod worked in a trial. **Red** marks candidates from a failed trial. A group failure can be due to an interaction, so the color is provisional.
 - **Yellow** marks the next selection or the current trial awaiting a result. In cumulative mode, the working group stays green. Untested mods have no tint.

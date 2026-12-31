@@ -114,6 +114,47 @@ class BackendCommands(Fixture):
         self.assertEqual(env["GAMEID"], "umu-1669000")
         self.assertEqual(env["PROTONPATH"], str(self.proton))
 
+    def test_gamescope_wraps_direct_backends_only(self):
+        options = dict(gamescope=True, gamescope_width=2560, gamescope_height=1440,
+                       gamescope_scale="quality", gamescope_fps=60,
+                       gamescope_args="--force-grab-cursor --cursor 'a b'")
+        which = lambda name: f"/usr/bin/{name}"
+        wrapper = ["/usr/bin/gamescope", "-W", "2560", "-H", "1440", "-w", "1706", "-h", "960",
+                   "-F", "fsr", "--sharpness", "2", "-r", "60", "-f",
+                   "--force-grab-cursor", "--cursor", "a b", "--"]
+        for backend in platform_support.BACKENDS:
+            plain = platform_support.launch_command(self.install, backend, env={}, which=which)
+            wrapped = platform_support.launch_command(self.install, backend, env={}, which=which,
+                                                      options=options)
+            expected = plain[0] if backend == "applaunch" else wrapper + plain[0]
+            self.assertEqual(wrapped, (expected, *plain[1:]))
+        with self.assertRaises(platform_support.LaunchUnavailable) as caught:
+            platform_support.launch_command(self.install, "proton", env={}, options=options,
+                                            which=lambda name: None)
+        self.assertEqual(caught.exception.key, "launch.gamescope_missing")
+
+    def test_gamescope_filter_and_native_scale(self):
+        argv = platform_support.gamescope_command(
+            platform_support.LAUNCH_DEFAULTS | dict(
+                gamescope_width=1921, gamescope_height=1081, gamescope_scale="native",
+                gamescope_filter="linear", gamescope_window="windowed"),
+            lambda name: name)
+        self.assertEqual(argv, ["gamescope", "-W", "1921", "-H", "1081", "-w", "1921",
+                                "-h", "1081", "-F", "linear", "--"])
+
+    def test_upscaler_environment(self):
+        for upscaler, key in (("dlss", "PROTON_DLSS_UPGRADE"), ("fsr4", "PROTON_FSR4_UPGRADE")):
+            env = platform_support.launch_command(
+                self.install, "proton", env={}, options=dict(upscaler=upscaler))[2]
+            self.assertEqual({k: v for k, v in env.items() if k.endswith("_UPGRADE")}, {key: "1"})
+
+    def test_frozen_build_restores_library_path(self):
+        with patch.object(sys, "frozen", True, create=True):
+            clean = platform_support._child_environment
+            self.assertEqual(clean({"LD_LIBRARY_PATH": "/bundle"}), {})
+            self.assertEqual(clean({"LD_LIBRARY_PATH": "/bundle", "LD_LIBRARY_PATH_ORIG": "/mine"}),
+                             {"LD_LIBRARY_PATH": "/mine"})
+
     def test_umu_missing_and_proton_none_never_guessed(self):
         with self.assertRaises(platform_support.LaunchUnavailable) as caught:
             platform_support.launch_command(
@@ -170,6 +211,9 @@ class ProcScan(Fixture):
                   {"STEAM_COMPAT_DATA_PATH": "/elsewhere/compatdata/1669000"}, 558),
             # Decoy: editor with the exe in argv, no compat env.
             105: (["vim", "/games/AOW4.exe"], {}, 559),
+            # Gamescope and its reaper repeat the game's command line.
+            107: (["/usr/bin/gamescope", "-f", "--", "/games/AOW4.exe"], mine, 561),
+            108: (["gamescopereaper", "--", "/games/AOW4.exe"], mine, 562),
             # Wine-prefix form also identifies the install.
             106: (["Z:\\games\\AOW4.exe"], {"WINEPREFIX": str(self.prefix)}, 560),
         })
@@ -336,6 +380,16 @@ class SessionMachine(Fixture):
         self.assertTrue(session.busy())
         self.assertFalse(session.busy())
         self.assertEqual(session.outcome, "exited")
+
+    def test_gamescope_exit_without_game_is_never_started(self):
+        session = self.session([(set(), set())])
+        session.options = dict(gamescope=True)
+        session.launch([])
+        self.assertTrue(session.busy())
+        self.proc.code = 1
+        self.assertFalse(session.busy())
+        self.assertEqual(session.outcome, "never_started")
+        self.assertEqual(self.config(), self.original)
 
     def test_steam_launched_instance_counts_busy_and_blocks_launch(self):
         game = {identity(109)}
@@ -513,6 +567,19 @@ class ManagerIntegration(Fixture):
         with self.assertRaises(ValueError):
             m.settings(launch_backend="wine")
         self.assertEqual(m.session.backend, "umu")
+
+    def test_launch_options_validation_repair_and_session(self):
+        m = self.make_manager([(set(), set())])
+        m.settings(gamescope=True, upscaler="dlss")
+        self.assertTrue(m.session.options["gamescope"])
+        for bad in (dict(gamescope_args="'"), dict(gamescope_args="-f -- sh"),
+                    dict(gamescope_sharpness=21), dict(gamescope_filter="nope"),
+                    dict(upscaler=[])):
+            with self.assertRaises(ValueError):
+                m.settings(**bad)
+            repaired, changed = manager.validate_settings(bad)
+            self.assertEqual((repaired, changed), ({}, True))
+        self.assertEqual(m.session.options["upscaler"], "dlss")
 
     def test_restore_now_op_during_test(self):
         game = {identity(121)}

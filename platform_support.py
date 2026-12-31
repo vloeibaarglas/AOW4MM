@@ -13,6 +13,8 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import shlex
+import sys
 
 TITLE = "Age of Wonders 4"
 APP_ID = "1669000"
@@ -279,6 +281,105 @@ def discover_install(roots=None, home=None, validate_documents=None,
 
 BACKENDS = ("proton", "umu", "applaunch")
 
+# Gamescope renders the game at output / divisor and scales the result up,
+# so its filters work with any game. The divisors are AMD's FSR 1 presets.
+RENDER_SCALES = {"native": 1.0, "ultra": 1.3, "quality": 1.5,
+                 "balanced": 1.7, "performance": 2.0}
+FILTERS = ("fsr", "nis", "linear", "nearest")
+SHARPENING_FILTERS = ("fsr", "nis")
+WINDOW_MODES = {"fullscreen": ["-f"], "borderless": ["-b"], "windowed": []}
+# Proton variables that swap a game's own upscaler libraries for newer ones.
+# They cannot add an upscaler to a game that has none.
+UPSCALERS = {"off": {}, "dlss": {"PROTON_DLSS_UPGRADE": "1"},
+             "fsr4": {"PROTON_FSR4_UPGRADE": "1"}}
+MAX_PIXELS = 16384
+
+LAUNCH_DEFAULTS = dict(
+    gamescope=False, gamescope_width=0, gamescope_height=0,  # 0: not chosen
+    gamescope_scale="quality", gamescope_filter="fsr", gamescope_sharpness=2,
+    gamescope_fps=0, gamescope_window="fullscreen", gamescope_args="",
+    upscaler="off")
+
+
+def _in_range(value, high):
+    return type(value) is int and 0 <= value <= high
+
+
+def split_gamescope_args(text):
+    """Split extra Gamescope arguments; ValueError if they cannot be used."""
+    args = shlex.split(text)
+    if "--" in args:  # would end Gamescope's options before ours
+        raise ValueError("--")
+    return args
+
+
+def _valid_args(value):
+    try:
+        return isinstance(value, str) and split_gamescope_args(value) is not None
+    except ValueError:
+        return False
+
+
+LAUNCH_CHECKS = {
+    "gamescope": lambda v: isinstance(v, bool),
+    "gamescope_width": lambda v: _in_range(v, MAX_PIXELS),
+    "gamescope_height": lambda v: _in_range(v, MAX_PIXELS),
+    "gamescope_scale": lambda v: isinstance(v, str) and v in RENDER_SCALES,
+    "gamescope_filter": lambda v: isinstance(v, str) and v in FILTERS,
+    "gamescope_sharpness": lambda v: _in_range(v, 20),
+    "gamescope_fps": lambda v: _in_range(v, 999),
+    "gamescope_window": lambda v: isinstance(v, str) and v in WINDOW_MODES,
+    "gamescope_args": _valid_args,
+    "upscaler": lambda v: isinstance(v, str) and v in UPSCALERS,
+}
+
+
+def render_size(width, height, scale):
+    """Game resolution for an output size, rounded down to even pixels."""
+    divisor = RENDER_SCALES[scale]
+    if divisor == 1:
+        return width, height
+    return tuple(max(2, int(side / divisor) // 2 * 2) for side in (width, height))
+
+
+def gamescope_command(options, which):
+    """Gamescope argv prefix, ending in "--", for validated options."""
+    executable = which("gamescope")
+    if not executable:
+        raise LaunchUnavailable("launch.gamescope_missing")
+    argv = [executable]
+    width, height = options["gamescope_width"], options["gamescope_height"]
+    if width and height:
+        inner = render_size(width, height, options["gamescope_scale"])
+        for flag, value in zip(("-W", "-H", "-w", "-h"), (width, height, *inner)):
+            argv += [flag, str(value)]
+    argv += ["-F", options["gamescope_filter"]]
+    if options["gamescope_filter"] in SHARPENING_FILTERS:
+        argv += ["--sharpness", str(options["gamescope_sharpness"])]
+    if options["gamescope_fps"]:
+        argv += ["-r", str(options["gamescope_fps"])]
+    argv += WINDOW_MODES[options["gamescope_window"]]
+    return [*argv, *split_gamescope_args(options["gamescope_args"]), "--"]
+
+
+def is_gamescope(argv):
+    """True for Gamescope and its reaper, which repeat the game's command."""
+    return bool(argv) and os.path.basename(argv[0]) in ("gamescope", "gamescopereaper")
+
+
+def _child_environment(env=None):
+    """Copy the environment, undoing PyInstaller's library path if frozen.
+
+    System binaries such as Gamescope must not load the bundled libraries.
+    """
+    child = dict(os.environ if env is None else env)
+    if getattr(sys, "frozen", False):
+        original = child.pop("LD_LIBRARY_PATH_ORIG", None)
+        child.pop("LD_LIBRARY_PATH", None)
+        if original is not None:
+            child["LD_LIBRARY_PATH"] = original
+    return child
+
 
 class LaunchUnavailable(ValueError):
     """A launch backend cannot be used; key is an i18n message key."""
@@ -389,7 +490,10 @@ def scan_processes(install=None, proc_root="/proc", uid=None):
     for pid, entry in _proc_entries(proc_root):
         if uid is not None and _proc_uid(entry) not in (None, uid):
             continue
-        components = _components(_read_cmdline(entry))
+        argv = _read_cmdline(entry)
+        if is_gamescope(argv):
+            continue
+        components = _components(argv)
         if "aow4.exe" in components:
             kind = "game"
         elif "paradox launcher.exe" in components:
@@ -422,12 +526,15 @@ def steam_running(proc_root="/proc", uid=None):
 
 
 def launch_command(install, backend="proton", continue_game=False,
-                   env=None, which=None):
+                   env=None, which=None, options=None):
     """Build (argv, cwd, env) for a Linux launch backend.
 
     env is None when the child inherits the manager's environment
     unchanged (applaunch). Raises LaunchUnavailable with an i18n key
     when the backend cannot run; never guesses a Proton build.
+
+    options holds the Gamescope and upscaler settings. They do not reach
+    the game through applaunch: the running Steam client starts it.
     """
     import shutil
     which = which or shutil.which
@@ -445,7 +552,10 @@ def launch_command(install, backend="proton", continue_game=False,
     proton = getattr(install, "proton", None)
     if not proton or not (Path(proton) / "proton").is_file():
         raise LaunchUnavailable("launch.proton_missing")
-    child_env = dict(os.environ if env is None else env)
+    options = LAUNCH_DEFAULTS | (options or {})
+    wrapper = gamescope_command(options, which) if options["gamescope"] else []
+    child_env = _child_environment(env)
+    child_env.update(UPSCALERS[options["upscaler"]])
     child_env["SteamAppId"] = APP_ID
     child_env["SteamGameId"] = APP_ID
     if backend == "umu":
@@ -458,10 +568,10 @@ def launch_command(install, backend="proton", continue_game=False,
         child_env["GAMEID"] = f"umu-{APP_ID}"
         child_env["STORE"] = "steam"
         child_env["PROTONPATH"] = str(proton)
-        return [umu, str(exe), *args], game, child_env
+        return [*wrapper, umu, str(exe), *args], game, child_env
     # Direct Proton with the build Steam assigned to the game.
     if not install.compatdata or not install.steam_root:
         raise LaunchUnavailable("launch.prefix_missing")
     child_env["STEAM_COMPAT_DATA_PATH"] = str(install.compatdata)
     child_env["STEAM_COMPAT_CLIENT_INSTALL_PATH"] = str(install.steam_root)
-    return [str(Path(proton) / "proton"), "run", str(exe), *args], game, child_env
+    return [*wrapper, str(Path(proton) / "proton"), "run", str(exe), *args], game, child_env

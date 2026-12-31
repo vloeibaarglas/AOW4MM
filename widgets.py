@@ -1,9 +1,9 @@
 """Shared native controls and rendering for both mod lists."""
 from functools import lru_cache
 
-from PySide6.QtCore import QDateTime, QLocale, QRect, QSignalBlocker, QSize, Qt, QTranslator, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QImageReader, QPainter, QPainterPath, QPalette, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PySide6.QtCore import QDateTime, QLocale, QRect, QSize, Qt, QTranslator, Signal
+from PySide6.QtGui import QActionGroup, QColor, QFont, QIcon, QImageReader, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
                                QPushButton, QStyle, QStyledItemDelegate, QTreeWidget, QTreeWidgetItem)
 from i18n import LEGACY, languages, select_language, tr
 from manager import ROOT, matches_update_filter
@@ -69,41 +69,52 @@ def combo(items):
     return widget
 
 
-class LanguagePicker(QComboBox):
+class LanguageMenu(QMenu):
     """Refresh on open, including when the locales folder was just created."""
+    chosen = Signal(str)
     catalogChanged = Signal()
 
     def __init__(self, root, code, data=None):
         super().__init__()
         self.root = root
         self.data = data
-        self.setObjectName("language")
-        self.setSizeAdjustPolicy(QComboBox.AdjustToContents)
-        self.setMinimumWidth(104)
-        self.setMaximumWidth(180)
+        self.group = None
+        self.setToolTipsVisible(True)
+        self.aboutToShow.connect(self.reload)
         self.refresh(code)
         # Apply before startup dialogs or the manager create translated text.
         self.apply()
 
     def apply(self):
-        select_language(self.catalogs, self.currentData())
+        select_language(self.catalogs, self.code)
         QApplication.setApplicationName(tr("app.name"))
 
     def refresh(self, code):
         self.catalogs = languages(self.root, self.data)
-        with QSignalBlocker(self):
-            self.clear()
-            for identifier, catalog in self.catalogs.items():
-                self.addItem(catalog["language.name"], identifier)
-            self.setCurrentIndex(max(0, self.findData(LEGACY if code is None else code)))
+        self.clear()
+        if self.group:
+            self.group.deleteLater()
+        self.group = QActionGroup(self)
+        for identifier, catalog in self.catalogs.items():
+            action = self.addAction(catalog["language.name"].replace("&", "&&"))
+            action.setData(identifier)
+            action.setCheckable(True)
+            self.group.addAction(action)
+        self.group.triggered.connect(lambda action: self.chosen.emit(action.data()))
+        self.select(code)
 
-    def showPopup(self):
-        code = self.currentData()
-        previous = self.catalogs[code]
-        self.refresh(code)
-        if self.catalogs.get(code) != previous:
+    def select(self, code):
+        """Mark a language without announcing a choice; unknown means English."""
+        code = LEGACY if code is None else code
+        self.code = code if code in self.catalogs else next(iter(self.catalogs))
+        for action in self.actions():
+            action.setChecked(action.data() == self.code)
+
+    def reload(self):
+        previous = self.catalogs[self.code]
+        self.refresh(self.code)
+        if self.catalogs[self.code] != previous:
             self.catalogChanged.emit()
-        super().showPopup()
 
 
 def line(layout, *items, margin=0, gap=9):
@@ -169,8 +180,9 @@ def theme(dark):
     QPushButton#ghost:hover {{background:{soft}}}
     QPushButton#warn,QLabel#warn {{background:{warm};color:{amber};border:0;padding:4px 10px;border-radius:6px}}
     QPushButton#warn:hover {{border:1px solid {amber};padding:3px 9px}}
-    #banner QPushButton,QComboBox#language {{background:#214d44;color:white;border-color:#467167}}
-    #banner QPushButton:hover,QComboBox#language:hover {{background:#326456}}
+    #banner QPushButton {{background:#214d44;color:white;border-color:#467167;padding:5px 14px}}
+    #banner QPushButton:hover {{background:#326456}}
+    #banner QPushButton::menu-indicator {{image:none;width:0}}
     QPushButton:disabled,QPushButton#launch:disabled,QComboBox:disabled {{color:{muted}; background:{border}}}
     QTreeWidget,QTextBrowser,QListView {{background:{paper};border:1px solid {border};border-radius:6px;outline:0}}
     QTreeWidget#mods {{border:0;border-radius:0;border-top:1px solid {border}}}

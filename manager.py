@@ -26,7 +26,7 @@ import winepaths
 ROOT = Path(__file__).resolve().parent  # bundled read-only application resources
 HOME = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else ROOT
 DEFAULTS = dict(dark=False, hide=False, threshold=1, cutoff=None, version="latest",
-                launch_backend="proton")
+                launch_backend="proton", **platform_support.LAUNCH_DEFAULTS)
 
 
 def preferences(saved):
@@ -37,6 +37,10 @@ def preferences(saved):
     if prefs.get("launch_backend") not in platform_support.BACKENDS:
         prefs["launch_backend"] = "proton"
     return prefs
+
+
+def launch_options(prefs):
+    return {key: prefs[key] for key in platform_support.LAUNCH_DEFAULTS}
 
 
 def matches_update_filter(mod, prefs, latest=None):
@@ -164,6 +168,7 @@ def validate_settings(saved):
         "version": lambda v: v is None or v == "latest" or (
             isinstance(v, dict) and isinstance(v.get("label"), str) and _timestamp(v.get("date"))),
         "language": lambda v: v is None or isinstance(v, str),
+        **platform_support.LAUNCH_CHECKS,
     }
     for key, check in checks.items():
         if key in out and not check(out[key]):
@@ -615,7 +620,7 @@ class GameSession:
                  install=None, backend="proton", linux=None,
                  startup_timeout=180, exit_debounce=3, exit_grace=10,
                  clock=time.time, proc_root="/proc", scan=None,
-                 steam_check=None, popen=None, which=None):
+                 steam_check=None, popen=None, which=None, options=None):
         self.target = doc / "content_load.json"
         self.exe = game / "AOW4.exe"
         self.journal = data / "session.json"
@@ -633,6 +638,8 @@ class GameSession:
         self._steam_check = steam_check
         self._popen = popen
         self._which = which
+        self.options = options or {}
+        self.wrapped = False  # this launch runs inside Gamescope
         self.proc = None
         self.message = ""
         self.translation_fallback = False
@@ -821,7 +828,11 @@ class GameSession:
             launcher_gone = (self.backend == "applaunch" and self.launcher_seen
                              and not launcher
                              and (self.proc is None or self.proc.poll() is not None))
-            if self._recovered or elapsed > self.startup_timeout or launcher_gone:
+            # Gamescope lives exactly as long as the game it wraps.
+            wrapper_gone = (self.wrapped and self.proc is not None
+                            and self.proc.poll() is not None)
+            if (self._recovered or elapsed > self.startup_timeout or launcher_gone
+                    or wrapper_gone):
                 # Recovered with no game and never seen running: the
                 # trial never ran. Same verdict rule as a timeout.
                 return self._finish("never_started")
@@ -897,7 +908,8 @@ class GameSession:
                 raise ValueError(tr("launch.steam_not_running"))
         try:
             return platform_support.launch_command(
-                self.install, self.backend, continue_game, which=self._which)
+                self.install, self.backend, continue_game, which=self._which,
+                options=self.options)
         except platform_support.LaunchUnavailable as exc:
             raise ValueError(tr(exc.key, **exc.params)) from exc
 
@@ -935,6 +947,7 @@ class GameSession:
             backup = backups / f"content_load-{sha256(original).hexdigest()[:16]}.json"
             if not backup.exists():
                 atomic(backup, original)
+        self.wrapped = platform_support.is_gamescope(args)
         self.outcome = None
         self.started = False
         self.phase = "starting" if self.linux else "idle"
@@ -1005,7 +1018,8 @@ class Manager:
         self.install = install if locations.IS_LINUX else None
         self.session = GameSession(doc, game, data, prefix, workshop,
                                    install=self.install,
-                                   backend=self.prefs["launch_backend"])
+                                   backend=self.prefs["launch_backend"],
+                                   options=launch_options(self.prefs))
         self.session.check_target()
         if self.session.message:
             self.load_warnings.append(str(self.session.message))
@@ -1098,7 +1112,8 @@ class Manager:
                 steam_root=install.steam_root, proton=install.proton,
                 library=install.library)
         session = GameSession(paths[0], paths[1], self.file.parent, prefix, paths[2],
-                              install=record, backend=self.prefs["launch_backend"])
+                              install=record, backend=self.prefs["launch_backend"],
+                              options=launch_options(self.prefs))
         save(self.file.parent / "folders.json", manual)
         self.paths, self.lib, self.session, self.prefix = paths, library, session, prefix
         self.install = record
@@ -1155,9 +1170,12 @@ class Manager:
         if prefs.get("launch_backend") not in platform_support.BACKENDS:
             raise ValueError(tr("launch.backend_unknown",
                                 backend=prefs.get("launch_backend")))
+        if not all(check(prefs[key]) for key, check in platform_support.LAUNCH_CHECKS.items()):
+            raise ValueError(tr("options.invalid"))
         save(self.settings_file, prefs)
         self.prefs = prefs
         self.session.backend = prefs["launch_backend"]
+        self.session.options = launch_options(prefs)
 
     def enabled(self):
         name = self.state["current"]

@@ -28,7 +28,7 @@ def main():
     from PySide6.QtCore import QLockFile
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication, QMessageBox
-    from widgets import LanguagePicker, StandardTranslator
+    from widgets import LanguageMenu, StandardTranslator
     from desktop import Window
     from manager import Manager, ROOT, load, save
     from folders import FolderDialog
@@ -44,7 +44,7 @@ def main():
         settings = {}  # Manager recovers the file and surfaces the warning.
     if not isinstance(settings, dict):
         settings = {}
-    language = LanguagePicker(root, settings.get("language"), data)
+    language = LanguageMenu(root, settings.get("language"), data)
     translator = StandardTranslator(app)
     app.installTranslator(translator)
     app.setStyle("Fusion")
@@ -89,8 +89,8 @@ def smoke_test(app, root, resources, language):
         window.show()
         app.processEvents()
         ok = (root == HOME and (resources / "ui/crest.svg").is_file()
-              and window.language.itemData(0) == "en" and window.language.isVisible()
-              and window.windowTitle() == language.catalogs[language.currentData()].get("app.title", tr("app.title"))
+              and window.language.actions()[0].data() == "en" and window.menu_button.isVisible()
+              and window.windowTitle() == language.catalogs[language.code].get("app.title", tr("app.title"))
               and not app.windowIcon().pixmap(32, 32).isNull()
               and window.left.topLevelItemCount() == 1 and not window.grab().isNull())
         window.close()

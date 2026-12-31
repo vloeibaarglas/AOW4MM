@@ -87,8 +87,14 @@ class NativeTests(unittest.TestCase):
         self.enterContext(patch.object(i18n, "_strings", i18n.ENGLISH))
         self.addCleanup(self.app.setApplicationName, self.app.applicationName())
         w = self.w
-        self.assertEqual(w.language.count(), 1)
-        self.assertEqual(w.language.currentText(), "English")
+        def names():
+            return [a.text() for a in w.language.actions()]
+        def pick(name):
+            next(a for a in w.language.actions() if a.text() == name).trigger()
+        def checked():
+            return [a.text() for a in w.language.actions() if a.isChecked()]
+        self.assertEqual(names(), ["English"])
+        self.assertEqual(checked(), ["English"])
         w.query.setText("3")
         w.playlist_sort.setCurrentText("Last updated")
         w.tabs.setCurrentIndex(1)
@@ -99,14 +105,13 @@ class NativeTests(unittest.TestCase):
         file.write_text('{"language.name":"Français", "tabs.grid":"Grille", "sort.updated":"Date",'
                         '"test.next":"Suivant", "steam.sync":"Actualiser", "library.search":"Chercher",'
                         '"library.subscriptions_unavailable":"Hors ligne"}', "utf-8")
-        w.language.showPopup()
-        w.language.hidePopup()
-        self.assertEqual(w.language.count(), 2)
-        w.language.setCurrentText("Français")
-        self.assertEqual(w.language.currentData(), "fr")
+        w.language.aboutToShow.emit()
+        self.assertEqual(names(), ["English", "Français"])
+        pick("Français")
+        self.assertEqual(w.language.code, "fr")
         reopened = Window(Manager(*self.paths))
         self.addCleanup(reopened.close)
-        self.assertEqual(reopened.language.currentData(), "fr")
+        self.assertEqual(reopened.language.code, "fr")
         self.assertEqual(reopened.sync.text(), "Actualiser")
         self.assertEqual(w.sync.text(), "Actualiser")
         self.assertEqual(w.query.placeholderText(), "Chercher")
@@ -118,14 +123,13 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(w.draft, {"2"})
         self.assertIn("Suivant", w.grid.item(0).toolTip())
         self.assertIn("Hors ligne", w.data["warnings"])
-        w.language.setCurrentText("English")
+        pick("English")
         self.assertEqual(w.sync.text(), "Sync Steam")
         self.assertEqual(Manager(*self.paths).prefs["language"], "en")
-        w.language.setCurrentText("Français")
+        pick("Français")
         file.unlink()
-        w.language.showPopup()
-        w.language.hidePopup()
-        self.assertEqual(w.language.currentText(), "English")
+        w.language.aboutToShow.emit()
+        self.assertEqual(checked(), ["English"])
         self.assertEqual(w.sync.text(), "Sync Steam")
 
     def test_folder_dialog(self):
@@ -164,7 +168,7 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(w.left.topLevelItemCount(),3)
         self.click(w.left,0,24)
         self.assertEqual(w.ids,["3","1"])
-        w.dark.click()
+        w.dark.trigger()
         self.assertTrue(w.manager.prefs["dark"])
         saved = Manager(*self.paths)
         self.assertTrue(saved.prefs["hide"])
@@ -237,6 +241,61 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(w.left.topLevelItemCount(), 0)
         self.assertIn("Sync Steam", w.cutoff.toolTip())
         self.assertEqual(Manager(*self.paths).prefs["version"], "latest")
+
+    def test_secondary_controls_live_in_the_menu(self):
+        w = self.w
+        actions = w.menu_button.menu().actions()
+        for action in (w.test_action, w.sync, w.dark, w.language.menuAction()):
+            self.assertIn(action, actions)
+        self.assertFalse(w.tabs.tabBar().isVisible())
+        next(a for a in actions if a.text() == "Test grid").trigger()
+        self.assertEqual(w.tabs.currentIndex(), 1)
+        self.assertTrue(w.tabs.tabBar().isVisible())
+        w.tabs.setCurrentIndex(0)
+        self.assertFalse(w.tabs.tabBar().isVisible())
+        with patch.object(w.manager, "launch"):
+            w.act("start")
+            self.assertTrue(w.tabs.tabBar().isVisible())
+            self.assertFalse(w.test_action.isEnabled())
+            w.act("stop")
+        self.assertFalse(w.tabs.tabBar().isVisible())
+        self.assertTrue(w.test_action.isEnabled())
+
+    def test_rejected_language_keeps_the_current_one(self):
+        w = self.w
+        w.language.catalogs["fr"] = {}
+        with patch.object(w.manager, "settings", side_effect=ValueError), patch.object(w, "error") as error:
+            w.change_language("fr")
+        error.assert_called_once()
+        self.assertEqual(w.language.code, "en")
+
+    def test_launch_options_dialog(self):
+        from launch_dialog import LaunchDialog
+        w = self.w
+        dialog = LaunchDialog(w.prefs, w)
+        self.addCleanup(dialog.deleteLater)
+        screen = w.screen().size()
+        self.assertEqual((dialog.width_box.value(), dialog.height_box.value()),
+                         (screen.width(), screen.height()))
+        self.assertFalse(dialog.scaling.isEnabled())
+        dialog.gamescope.setChecked(True)
+        self.assertTrue(dialog.scaling.isEnabled())
+        dialog.width_box.setValue(2560)
+        dialog.height_box.setValue(1440)
+        self.assertIn("1706 × 960", dialog.render_note.text())
+        dialog.filter.setCurrentIndex(dialog.filter.findData("linear"))
+        self.assertFalse(dialog.sharpness.isEnabled())
+        dialog.args.setText("--foo 'bar")
+        self.assertFalse(dialog.save_button.isEnabled())
+        dialog.args.setText("--force-grab-cursor")
+        self.assertTrue(dialog.save_button.isEnabled())
+        dialog.backend.setCurrentIndex(dialog.backend.findData("applaunch"))
+        self.assertFalse(dialog.gamescope.isEnabled())
+        w.manager.settings(**dialog.values())
+        saved = Manager(*self.paths)
+        self.assertEqual(saved.prefs["gamescope_width"], 2560)
+        self.assertEqual(saved.prefs["gamescope_args"], "--force-grab-cursor")
+        self.assertEqual(saved.session.options["gamescope_filter"], "linear")
 
     def test_threshold_and_menu(self):
         w = self.w
@@ -314,7 +373,7 @@ class NativeTests(unittest.TestCase):
 
         with patch.object(w.manager, "launch") as launch:
             QTimer.singleShot(0, lambda:choose(True))
-            w.test_button.click()
+            w.test_action.trigger()
             launch.assert_called_with(["2"], trial=True)
             w.trial_actions["pass"].click()
             launch.assert_called_with(["2","3"], trial=True)
@@ -328,7 +387,7 @@ class NativeTests(unittest.TestCase):
             self.assertIn("working group", w.question.text())
             w.trial_actions["stop"].click()
             QTimer.singleShot(0, lambda:choose(False))
-            w.test_button.click()
+            w.test_action.trigger()
             w.trial_actions["pass"].click()
             launch.assert_called_with(["3"], trial=True)
             self.assertEqual(defaults, [False, False])

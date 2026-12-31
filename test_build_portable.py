@@ -6,7 +6,7 @@ import unittest
 import build_portable as build
 
 ROOT = Path(__file__).resolve().parent
-APP_MODULES = ("app.py", "desktop.py", "folders.py", "library.py",
+APP_MODULES = ("app.py", "desktop.py", "folders.py", "launch_dialog.py", "library.py",
                "locations.py", "manager.py", "playsets.py",
                "playlist_dialog.py", "steam.py", "widgets.py", "i18n.py")
 
