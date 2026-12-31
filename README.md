@@ -41,7 +41,7 @@ A (Hopefully) better launcher than the vanilla one, meant for large modded playt
 
 ## Portable Windows download
 
-Extract **AOW4MM-Windows-x64.zip** into a writable folder and run **AOW4MM.exe**. Python and Qt are included. The app creates its own `data` folder beside the executable on first run. To keep your existing playlists, exit the game and manager, then put the new executable beside your existing `data` folder. Keep this folder when upgrading. Choose **Menu → Sync Steam** on first use to populate Workshop and release metadata.
+Extract **AOW4MM-Windows-x64.zip** into a writable folder and run **AOW4MM.exe**. Python and Qt are included. The app creates its own `data` folder beside the executable on first run. To keep your existing playlists, exit the game and manager, then put the new executable beside your existing `data` folder. Keep this folder when upgrading. Choose **Menu → Check for updates** on first use to populate Workshop and release metadata.
 
 ## Running from source
 
@@ -89,7 +89,7 @@ An existing `data/translation.json` still works. It appears as **Custom** unless
 
 The `date.locale` key sets the Qt locale for month names, such as `fr_FR`. The `date.short`, `date.exact` and `date.picker` keys use Qt date and time formats. In Qt button labels, `&` marks a keyboard shortcut and `&&` displays a literal ampersand.
 
-Existing playlist names, mod metadata, Steam announcements and system messages keep their original text. The `playlist.default` key supplies a name only when the manager creates its first empty playlist. Run **Sync Steam** to replace warnings cached by older versions.
+Existing playlist names, mod metadata, Steam announcements and system messages keep their original text. The `playlist.default` key supplies a name only when the manager creates its first empty playlist. Run **Check for updates** to replace warnings cached by older versions.
 
 ## Moving the manager and locating the game
 
@@ -110,10 +110,10 @@ Use **Menu → Folders** to check or change these locations.
 - Right-click a mod in either pane and select **Open mod folder** to show its directory in Explorer. Double-click the mod name for details.
 - **Hide in playlist** hides all entries in the current playlist from the library, including disabled ones.
 - Choose **Recently updated** or **May be outdated** to filter the mod library. With **Recently updated**, click the cutoff next to it to choose one of three rules. Existing cutoff values carry over to the new filter.
-  - **Last updated after a game version** shows mods updated strictly after the Steam announcement timestamp. **Latest version** follows the newest numbered update or numbered hotfix after each **Sync Steam**. Choose a specific version to keep it pinned across syncs and restarts.
+  - **Last updated after a game version** shows mods updated strictly after the Steam announcement timestamp. **Latest version** follows the newest numbered update or numbered hotfix after each **Check for updates**. Choose a specific version to keep it pinned across syncs and restarts.
   - **Last updated after this date** starts at midnight on the following day in local time.
   - **At most this many game updates behind** includes the limit. A setting of 2 shows mods that are 0, 1 or 2 updates behind. Choose 0 for current mods only.
-- Mods without the required date or count are excluded while the filter is active. Use **Sync Steam** if release history is empty.
+- Mods without the required date or count are excluded while the filter is active. Use **Check for updates** if release history is empty.
 - In **Load order**, uncheck a row to disable it or check it again to enable it. Space toggles the focused row. Disabled mods retain their positions and are excluded from launches, conflict checks and binary tests. Filter the right pane to show enabled, disabled or missing entries.
 - Sort the playlist view independently by **Name**, **Last updated** (newest first), or **Uploader**. Row numbers always show the saved load order. Switch back to **Load order** to reorder mods. Sorting leaves game launches and binary-test splits unchanged.
 - **Menu → Dark theme** switches the theme. Theme, hide and cutoff preferences persist in `data/settings.json` across playlists and restarts.
@@ -135,7 +135,7 @@ If your game runs fine, you don't need to do anything. If it breaks, update or d
 
 ## Mod updates
 
-Steam downloads and updates Workshop mods. The manager never does. A mod is marked **Update available** when Steam's local records list a newer version than the installed one, or when **Sync Steam** finds a newer date on the Workshop. Keep Steam running until it has downloaded the update, then choose **Rescan**. Launching asks for confirmation while an enabled mod is waiting for an update. Local mods are not checked.
+Steam downloads and updates Workshop mods. The manager never does. A mod is marked **Update available** when Steam's local records list a newer version than the installed one, or when **Check for updates** finds a newer date on the Workshop. Keep Steam running until it has downloaded the update, then choose **Reload mods**. Launching asks for confirmation while an enabled mod is waiting for an update. Local mods are not checked.
 
 ## Mod contents
 
@@ -153,12 +153,12 @@ If the copies differ, select a row to inspect individual changes. Choose **Manag
 
 After sync, editing, renaming, duplicating, deleting and switching playlists automatically saves both copies. The manager checks again before writing to avoid overwriting external changes. If the launcher changed, resolve the differences and retry the last edit. Sorting the view and running binary trials do not edit the launcher playsets. Replacing the active playlist under test ends the test.
 
-Before resolving differences and before the first synced edit of a session, the manager saves a pair of backups under `data/backups/playlists-…`. The SQLite backup contains private launcher data. Keep it local. If the launcher database does not exist, edits save locally. Run the launcher once, close it and select **Rescan** to connect. If the database is locked or unreadable, close the launcher and retry.
+Before resolving differences and before the first synced edit of a session, the manager saves a pair of backups under `data/backups/playlists-…`. The SQLite backup contains private launcher data. Keep it local. If the launcher database does not exist, edits save locally. Run the launcher once, close it and select **Reload mods** to connect. If the database is locked or unreadable, close the launcher and retry.
 
-- **Manage** creates a blank playlist, renames, duplicates, deletes or imports a fresh copy of a Paradox playset. Use **Rescan** to check for edits made in Paradox.
+- **Manage** creates a blank playlist, renames, duplicates, deletes or imports a fresh copy of a Paradox playset. Use **Reload mods** to check for edits made in Paradox.
 - Choose **+** on the left to append a mod. Remove it with **×** on the right, Delete, or the left pane's checkmark. Drag rows in the unfiltered playlist, focus a row and press Alt + Up or Down, or right-click to move it to the top or end.
 - Both mod searches match only the displayed mod name, ignoring case. Both panes show the estimated number of releases behind, including for disabled entries. **Group by game file** groups by verified game packs, including DLC. Mods may appear in several groups. The count is unique mods.
-- **Rescan** reads installed files, local Steam records and Paradox playsets again. **Sync Steam** refreshes public metadata and patch history. The app never subscribes, unsubscribes, downloads mods or deletes their files. An old playlist can contain unavailable mods. Use its missing count to review them.
+- **Reload mods** reads installed files, local Steam records and Paradox playsets again. **Check for updates** refreshes public metadata and patch history. The app never subscribes, unsubscribes, downloads mods or deletes their files. An old playlist can contain unavailable mods. Use its missing count to review them.
 
 ## Dependencies
 

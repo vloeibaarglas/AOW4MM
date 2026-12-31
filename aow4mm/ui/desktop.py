@@ -369,7 +369,7 @@ class Window(QMainWindow):
     def build_library(self):
         panel = self.panel()
         self.total = label("","count")
-        self.scan = self.caption(button("", lambda: self.refresh("scan"), "ghost"), "library.rescan")
+        self.scan = self.caption(button("", lambda: self.refresh("scan"), "ghost"), "library.rescan", "library.rescan_tip")
         self.group = self.caption(QCheckBox(), "library.group")
         self.group.toggled.connect(self.filter_library)
         line(panel, self.caption(label("", "title"), "library.title"), self.total, None, self.group, self.scan, margin=15)
@@ -735,6 +735,7 @@ class Window(QMainWindow):
         # Install the result atomically on the UI thread, then reopen the gate.
         self.manager.end_refresh()
         cancelled = isinstance(result,RefreshCancelled)
+        checked = False
         if cancelled:
             pass
         elif isinstance(result,Exception):
@@ -745,6 +746,7 @@ class Window(QMainWindow):
             self.check_playlists()
         else:
             self.manager.cache = result
+            checked = True
         self.render()
         if cancelled:
             self.note(tr("app.refresh_cancelled"))
@@ -755,6 +757,18 @@ class Window(QMainWindow):
         if self._close_pending:
             self._close_pending = False
             self.close()
+        elif checked:
+            self.report_updates()
+
+    def report_updates(self):
+        waiting = sorted(mod["name"] for mod in self.mods.values() if mod.get("pending"))
+        problems = steam.warning_messages(self.manager.cache)
+        text = []
+        if waiting:
+            text.append(tr("updates.found", names="\n".join("• " + name for name in waiting)))
+        if problems:
+            text.append(tr("updates.incomplete", problems="\n".join(problems)))
+        QMessageBox.information(self, tr("steam.sync"), "\n\n".join(text) or tr("updates.none"))
 
     def tick(self):
         try:

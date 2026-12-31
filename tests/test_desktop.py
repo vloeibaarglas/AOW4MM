@@ -124,13 +124,13 @@ class NativeTests(unittest.TestCase):
         self.assertIn("Suivant", w.grid.item(0).toolTip())
         self.assertIn("Hors ligne", w.data["warnings"])
         pick("English")
-        self.assertEqual(w.sync.text(), "Sync Steam")
+        self.assertEqual(w.sync.text(), "Check for updates")
         self.assertEqual(Manager(*self.paths).prefs["language"], "en")
         pick("Français")
         file.unlink()
         w.language.aboutToShow.emit()
         self.assertEqual(checked(), ["English"])
-        self.assertEqual(w.sync.text(), "Sync Steam")
+        self.assertEqual(w.sync.text(), "Check for updates")
 
     def test_folder_dialog(self):
         from aow4mm.ui.folders import FolderDialog
@@ -239,7 +239,7 @@ class NativeTests(unittest.TestCase):
         QTimer.singleShot(0, automatic)
         w.edit_cutoff()
         self.assertEqual(w.left.topLevelItemCount(), 0)
-        self.assertIn("Sync Steam", w.cutoff.toolTip())
+        self.assertIn("Check for updates", w.cutoff.toolTip())
         self.assertEqual(Manager(*self.paths).prefs["version"], "latest")
 
     def test_secondary_controls_live_in_the_menu(self):
@@ -352,6 +352,21 @@ class NativeTests(unittest.TestCase):
         w.add_all.click()
         self.assertEqual(sorted(w.ids), ["1", "2", "3", "4"])
         self.assertTrue(w.empty.isHidden())
+
+    def test_update_check_reports_the_result(self):
+        w = self.w
+        def report(cache):
+            w.manager.cache = cache
+            w.render()
+            with patch("aow4mm.ui.desktop.QMessageBox.information") as shown:
+                w.report_updates()
+            return shown.call_args.args[2]
+        self.assertEqual(report({}), "All mods are up to date.")
+        newer = dict(items={"2": dict(title="Better Units", updated=99)})
+        self.assertIn("• Better Units", report(newer))
+        failed = report(dict(warnings=[["steam.news_error", {"error": "URLError"}]]))
+        self.assertIn("not complete", failed)
+        self.assertNotIn("up to date", failed)
 
     def test_launch_asks_about_waiting_updates(self):
         w = self.w
