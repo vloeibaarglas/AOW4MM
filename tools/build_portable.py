@@ -6,7 +6,7 @@ translations for an app with its own i18n, and about 1.1 MiB QtNetwork,
 which the app never imports (Steam sync is urllib), plus unused Qt
 plugins. EXCLUDE_MODULES and prune_reason() below are the shared prune
 list; the Linux AppImage build applies the same list. UPX stays off
-(--noupx / upx=False): UPX-packed PyInstaller exes trip antivirus
+(upx=False): UPX-packed PyInstaller exes trip antivirus
 heuristics and start slower, which costs more than the size it saves on
 top of PyInstaller's own zlib compression.
 """
@@ -261,8 +261,7 @@ def main(argv=None):
                     encoding="utf-8")
     if args.drop_opengl32sw:
         print("Dropping opengl32sw.dll: no software-OpenGL fallback in this build.")
-    # --noupx restates the spec's upx=False; see the module docstring.
-    subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--noupx",
+    subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
                     "--workpath", str(WORK/"work"), "--distpath", str(OUT),
                     str(spec)], check=True)
     executable = OUT/(NAME+".exe")
