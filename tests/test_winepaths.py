@@ -4,10 +4,12 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from tests import linux_only
 from aow4mm import winepaths
 from aow4mm.winepaths import DriveMap, basename, from_wine, parse_dosdevices, to_wine
 
 
+@linux_only
 class WinePaths(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

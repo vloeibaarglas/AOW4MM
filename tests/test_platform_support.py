@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from tests import linux_only
 from aow4mm import locations
 from aow4mm import platform_support as ps
 
@@ -243,6 +244,7 @@ class LocationsIntegration(unittest.TestCase):
         self.assertEqual(install.prefix,
                          self.apps / "compatdata/1669000/pfx")
 
+    @linux_only
     def test_overrides_prefix_proton_and_tilde(self):
         data = self.root / "data"
         data.mkdir()

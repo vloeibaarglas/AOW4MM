@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from tests import linux_only
 from aow4mm import library
 from aow4mm import locations
 
@@ -53,6 +54,7 @@ class CaseScanning(unittest.TestCase):
         self.assertTrue(locations.valid_documents(self.doc))
         self.assertIn("local:only", self.scan().mods)
 
+    @linux_only
     def test_both_mods_dirs_scanned_with_warning(self):
         self.local_mod("mods", "Lower")
         self.local_mod("Mods", "Capital")
@@ -62,6 +64,7 @@ class CaseScanning(unittest.TestCase):
         self.assertEqual(locations.mods_dir(self.doc), self.doc / "mods")
         self.assertTrue(any("Both mods and Mods" in str(w) for w in lib.warnings))
 
+    @linux_only
     def test_local_case_collision_warns_and_keeps_first(self):
         kept = self.local_mod("mods", "Foo")
         skipped = self.local_mod("mods", "foo")

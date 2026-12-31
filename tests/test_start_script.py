@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests import linux_only
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -19,6 +21,7 @@ def write_executable(path, text):
     path.chmod(0o755)
 
 
+@linux_only
 class StartScriptTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()

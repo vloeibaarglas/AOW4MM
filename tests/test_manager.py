@@ -416,12 +416,12 @@ class Sandbox(unittest.TestCase):
         if manager.os.name == "nt":
             with patch("aow4mm.manager.os.startfile",create=True) as start:
                 self.m.open_folder("3")
-                start.assert_called_once_with(str(self.paths[-1]/"3"),"open")
+                start.assert_called_once_with(str((self.paths[-1]/"3").resolve()),"open")
         else:
             opener = "open" if manager.sys.platform == "darwin" else "xdg-open"
             with patch("aow4mm.manager.subprocess.Popen") as popen:
                 self.m.open_folder("3")
-                popen.assert_called_once_with([opener, str(self.paths[-1]/"3")])
+                popen.assert_called_once_with([opener, str((self.paths[-1]/"3").resolve())])
         with self.assertRaises(ValueError):
             self.m.open_folder("invalid")
 
@@ -442,7 +442,7 @@ class Sandbox(unittest.TestCase):
         self.config.write_bytes(b"{}")
         self.exit()
         self.assertEqual(self.config.read_bytes(), b"{}")
-        backup = next((self.paths[0]/"backups").glob("*.json"))
+        backup = next((self.paths[0]/"backups").glob("content_load-*.json"))
         self.assertEqual(backup.read_bytes(), self.original)
 
     def test_crash_recovery(self):

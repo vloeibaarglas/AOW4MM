@@ -1,12 +1,14 @@
 """C5: path translation wiring against a fake Proton prefix."""
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
 
+from tests import linux_only
 from aow4mm import locations
 from aow4mm.manager import GameSession, Manager
 from aow4mm import playsets
@@ -42,8 +44,9 @@ class FakePrefix(unittest.TestCase):
             {"enabledMods": [], "disabledDLC": [], "enabledUGC": []}))
         devices = self.prefix / "dosdevices"
         devices.mkdir()
-        (devices / "c:").symlink_to("../drive_c")
-        (devices / "z:").symlink_to("/")
+        if os.name != "nt":  # Windows cannot name a link "c:"
+            (devices / "c:").symlink_to("../drive_c")
+            (devices / "z:").symlink_to("/")
         self.data = root / "data"
 
     def session(self, prefix="default"):
@@ -60,6 +63,7 @@ class FakePrefix(unittest.TestCase):
 
 
 class ContentLoadTests(FakePrefix):
+    @linux_only
     def test_write_wine_paths_and_round_trip(self):
         session = self.session()
         config = self.launch(session, [self.local, self.steam_mod])
@@ -75,6 +79,7 @@ class ContentLoadTests(FakePrefix):
                          [self.local, self.steam_mod])
         self.assertTrue(session.enabled_paths_match([self.local, self.steam_mod]))
 
+    @linux_only
     def test_s_alias_and_case_slash_variants_compare_equal(self):
         session = self.session()
         (self.doc / "content_load.json").write_text(json.dumps({"enabledMods": [
@@ -94,6 +99,7 @@ class ContentLoadTests(FakePrefix):
         self.assertEqual(written, [str(self.local), str(self.steam_mod)])
         self.assertFalse(session.translation_fallback)
 
+    @linux_only
     def test_linux_no_prefix_falls_back_with_warning(self):
         with patch.object(locations, "IS_LINUX", True):
             session = self.session(prefix=None)
@@ -102,6 +108,7 @@ class ContentLoadTests(FakePrefix):
         self.assertTrue(session.translation_fallback)
         self.assertEqual(session.message.key, "session.path_fallback")
 
+    @linux_only
     def test_untranslatable_path_falls_back(self):
         session = self.session()
         # Remove the catch-all drive: workshop path is outside every drive.
@@ -126,6 +133,7 @@ class PlaysetTests(FakePrefix):
             "123": dict(name="Steam Mod", path=str(self.steam_mod)),
         }
 
+    @linux_only
     def test_register_writes_wine_dirpath_and_reads_back_host(self):
         with closing(sqlite3.connect(self.db_path)) as db:
             launcher = playsets.Launcher(db, self.prefix, self.workshop)
@@ -142,6 +150,7 @@ class PlaysetTests(FakePrefix):
         self.assertEqual(read.dir_paths["local:my local"], self.local)
         self.assertEqual(read.dir_paths["123"], self.steam_mod)
 
+    @linux_only
     def test_local_key_from_windows_dirpath_and_s_alias_row(self):
         with closing(sqlite3.connect(self.db_path)) as db:
             db.execute("INSERT INTO mods VALUES ('l',NULL,?,?,?,?,?,0,0,0)",
@@ -176,6 +185,7 @@ class PlaysetTests(FakePrefix):
         self.assertFalse(launcher.translation_fallback)
 
 
+@linux_only
 class ManagerPrefixTests(FakePrefix):
     def test_prefix_derived_from_documents(self):
         self.assertEqual(locations.derive_prefix(self.doc), self.prefix)

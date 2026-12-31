@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from tests import linux_only
 from tools import build_appimage as build
 
 
@@ -172,6 +173,7 @@ class AppDirTest(unittest.TestCase):
                                    "AOW4MM.AppDir",
                                    "AOW4MM-x86_64.AppImage"])
 
+    @linux_only
     def test_assemble_appdir_world_readable(self):
         import stat
         with tempfile.TemporaryDirectory() as scratch:
@@ -204,6 +206,7 @@ class AppDirTest(unittest.TestCase):
                 (appdir / "usr/bin/_internal/libQt6Core.so.6")
                 .stat().st_mode & stat.S_IXOTH)
 
+    @linux_only
     def test_smoke_env_is_offscreen_and_isolated(self):
         env = build.smoke_env("/tmp/scratch")
         self.assertEqual(env["QT_QPA_PLATFORM"], "offscreen")

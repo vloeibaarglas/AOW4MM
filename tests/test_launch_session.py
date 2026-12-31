@@ -14,6 +14,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+from tests import linux_only
 from aow4mm import manager
 from aow4mm import platform_support
 from aow4mm.platform_support import Install, ProcessIdentity
@@ -292,6 +293,7 @@ class SessionMachine(Fixture):
         self.assertFalse(session.busy())
         self.assertEqual(session.outcome, "exited")
 
+    @linux_only
     def test_fake_launcher_script_forks_and_exits(self):
         script = self.root / "wrapper.py"
         marker = self.root / "child-done"
@@ -531,6 +533,7 @@ class ManagerIntegration(Fixture):
         m.act(dict(op="order", ids=["1", "2"], rev=m.rev))
         return m
 
+    @linux_only
     def test_never_started_clears_verdict_and_allows_retry(self):
         m = self.make_manager([(set(), set())])
         m.act(dict(op="start", rev=m.rev))
@@ -545,6 +548,7 @@ class ManagerIntegration(Fixture):
             m.act(dict(op="pass", rev=m.rev))
         self.assertEqual(self.config(), self.original)
 
+    @linux_only
     def test_started_then_exited_asks_verdict(self):
         game = {identity(120)}
         m = self.make_manager([(set(), set())] * 2 + [(game, set())]

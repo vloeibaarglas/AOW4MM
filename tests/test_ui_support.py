@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from tests import linux_only
 from aow4mm import ui_support
 
 
@@ -59,6 +60,7 @@ class DataDirTests(unittest.TestCase):
         self.assertEqual(ui_support.data_dir(self.root, True, "win32"),
                          self.root / "data")
 
+    @linux_only
     def test_frozen_linux_uses_xdg(self):
         env = {"XDG_DATA_HOME": "/xdg/data"}
         self.assertEqual(
