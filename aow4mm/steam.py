@@ -34,6 +34,21 @@ def released(title):
         r"\bupdate\s+(?:\d+\.\d+|(?:is |are )?(?:out now|here))\b", title, re.I))
 
 
+def _short_title(title):
+    return re.sub(r"^Age of Wonders 4\s*[:–—-]\s*", "", title.strip(), flags=re.I)
+
+
+def _version(title):
+    """Split a short title into (codename, number, hotfix), or None."""
+    # The version must adjoin 'update' or 'hotfix'. Dates like [26.05.23] aren't versions.
+    match = re.search(r"\b(?:update|hotfix)\s+(\d+(?:\.\d+)+)\b|"
+                      r"\b(\d+(?:\.\d+)+)\s+(?:update|hotfix)\b", title, re.I)
+    if not match:
+        return None
+    hotfix = re.search(r"\bhotfix(?:\s*#\d+)?", title, re.I)
+    return title[:match.start()].strip(" :-–—"), match[1] or match[2], hotfix[0] if hotfix else ""
+
+
 def versioned_updates(patches):
     """Normalize e.g. 'Wolf Update 1.2' and 'Manta 1.2 Update' from Steam history."""
     updates = []
@@ -41,18 +56,47 @@ def versioned_updates(patches):
         title = patch.get("title", "").strip()
         if not released(title) or not patch.get("date"):
             continue
-        title = re.sub(r"^Age of Wonders 4\s*[:–—-]\s*", "", title, flags=re.I)
-        # The version must adjoin 'update' or 'hotfix'. Dates like [26.05.23] aren't versions.
-        match = re.search(r"\b(?:update|hotfix)\s+(\d+(?:\.\d+)+)\b|"
-                          r"\b(\d+(?:\.\d+)+)\s+(?:update|hotfix)\b", title, re.I)
-        if not match:
-            continue
-        name = title[:match.start()].strip(" :-–—")
-        number = match[1] or match[2]
-        hotfix = re.search(r"\bhotfix(?:\s*#\d+)?", title, re.I)
-        label = " ".join(filter(None, (name, number, hotfix[0] if hotfix else "")))
-        updates.append(dict(label=label, date=patch["date"]))
+        version = _version(_short_title(title))
+        if version:
+            updates.append(dict(label=" ".join(filter(None, version)), date=patch["date"]))
     return sorted(updates, key=lambda update: -update["date"])
+
+
+def release_history(patches):
+    """Group announcements by update codename, newest first.
+
+    Paradox names each major update ("The Silver Seas and Manta Update Out
+    Now!") and numbers its follow-ups ("Manta 1.2 Update"). Anything else
+    joins a group without a name.
+    """
+    groups = []
+    for patch in sorted(patches, key=lambda p: -p.get("date", 0)):
+        title = _short_title(patch.get("title", ""))
+        version = _version(title)
+        major = re.match(r"(?:(?P<feature>.+?)\s*(?:\band\b|&|\+)\s*)?(?:the\s+)?(?P<name>\w+)\s+update\s+"
+                         r"(?:is\s+|are\s+)?(?:out now|here)\b", title, re.I)
+        feature = ""
+        if version:
+            name, number, hotfix = version
+            label, kind = " ".join(filter(None, (number, hotfix))), "hotfix" if hotfix else "update"
+        elif major:
+            name, feature, label, kind = major["name"], major["feature"] or "", "", "major"
+        else:
+            # Drop a trailing date; the list has its own date column.
+            label = re.sub(r"[\s\[(–—-]*\d{1,2}[./]\d{1,2}[./]\d{2,4}[\])]?$", "", title)
+            name, kind = "", "hotfix" if re.search(r"hotfix|patch", title, re.I) else "update"
+        if not groups or groups[-1]["name"] != name:
+            groups.append(dict(name=name, feature="", releases=[]))
+        groups[-1]["feature"] = groups[-1]["feature"] or feature
+        groups[-1]["releases"].append(dict(label=label, kind=kind, date=patch.get("date", 0),
+                                           title=patch.get("title", ""), gid=patch.get("gid")))
+    return groups
+
+
+def news_url(gid=None):
+    """Steam page of one announcement, or the news list for older caches."""
+    page = "https://store.steampowered.com/news/app/1669000"
+    return f"{page}/view/{gid}" if isinstance(gid, str) and gid.isdecimal() else page
 
 
 def refresh(ids, previous, cancel=None):
@@ -70,7 +114,7 @@ def refresh(ids, previous, cancel=None):
         news = get(NEWS)["appnews"]["newsitems"]
         if not isinstance(news, list):
             raise TypeError("newsitems is not a list")
-        releases = {i["gid"]: dict(title=i["title"], date=int(i["date"]))
+        releases = {i["gid"]: dict(title=i["title"], date=int(i["date"]), gid=str(i["gid"]))
                     for i in news if released(i["title"])}
         if not releases:
             raise ValueError(tr("steam.no_releases"))

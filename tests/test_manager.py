@@ -765,8 +765,8 @@ class StateRecovery(unittest.TestCase):
             checked=inf, count=-5, newsTime=10 ** 30,
             items={"1": dict(title="T", creator="9", updated=nan, checked=1),
                    "2": dict(title="U", creator="9", updated=10, checked=20)},
-            patches=[dict(label="bad", date=-1), dict(label="ok", date=10),
-                     dict(label="huge", date=10 ** 20)]))
+            patches=[dict(title="bad", date=-1), dict(title="ok", date=10),
+                     dict(title="huge", date=10 ** 20)]))
         self.write("clones.json", {
             "local:a": dict(source="1", path="/x", modified=nan, updated=2),
             "local:b": dict(source="2", path="/y", modified=1, updated=-3),
@@ -778,7 +778,7 @@ class StateRecovery(unittest.TestCase):
         for key in ("checked", "count", "newsTime"):
             self.assertNotIn(key, m.cache)
         self.assertEqual(list(m.cache["items"]), ["2"])
-        self.assertEqual(m.cache["patches"], [dict(label="ok", date=10)])
+        self.assertEqual(m.cache["patches"], [dict(title="ok", date=10)])
         m.view()
         records = manager.load_state(m.clone_file, {}, manager.validate_clones, [])
         self.assertEqual(list(records), ["local:c"])

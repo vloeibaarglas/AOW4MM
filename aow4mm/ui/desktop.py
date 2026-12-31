@@ -18,6 +18,7 @@ from aow4mm.library import Library, suffix_paths
 from aow4mm.ui.folders import FolderDialog
 from aow4mm.ui.launch_dialog import LaunchDialog
 from aow4mm.playsets import Diverged
+from aow4mm.ui.patch_dialog import PatchDialog
 from aow4mm.ui.playlist_dialog import PlaylistDialog
 from aow4mm import steam
 from aow4mm import ui_support
@@ -112,7 +113,7 @@ class Window(QMainWindow):
         self.language = language or LanguageMenu(manager.file.parent.parent, self.prefs.get("language"))
         self.language.chosen.connect(self.change_language)
         self.language.catalogChanged.connect(self.apply_language)
-        self.menu_button = self.caption(button(""), "menu.button")
+        self.menu_button = self.caption(button(""), "menu.button", "menu.button_tip")
         self.menu_button.setMenu(self.build_menu())
         line(header, logo, self.caption(label("", "brand"), "app.game"), self.caption(label("", "tag"), "app.tag"),
              None, self.menu_button, margin=13, gap=13)
@@ -126,7 +127,7 @@ class Window(QMainWindow):
         self.playlist.setMinimumWidth(180)
         self.playlist.setMaximumWidth(340)
         self.playlist.textActivated.connect(lambda name: self.act("select", name=name))
-        self.manage = self.caption(button("", self.manage_menu), "playlist.manage")
+        self.manage = self.caption(button("", self.manage_menu), "playlist.manage", "playlist.manage_tip")
         self.continue_game = self.caption(QCheckBox(), "launch.continue_save", "launch.continue_tip")
         self.continue_game.toggled.connect(self.launch_label)
         self.launch = button("", lambda: self.act("launch"), "launch")
@@ -184,15 +185,15 @@ class Window(QMainWindow):
             action.triggered.connect(lambda checked=False: run())
             return action
         self.test_action = add("test.start", self.start_test, "menu.test_tip")
-        add("tabs.grid", lambda: self.tabs.setCurrentIndex(1))
+        add("tabs.grid", lambda: self.tabs.setCurrentIndex(1), "menu.grid_tip")
         menu.addSeparator()
-        self.sync = add("steam.sync", lambda: self.refresh("sync"))
+        self.sync = add("steam.sync", lambda: self.refresh("sync"), "menu.sync_tip")
         if sys.platform.startswith("linux"):
-            self.options = add("menu.options", self.launch_options)
-        add("folders.button", self.folders)
-        add("sources.button", self.sources)
+            self.options = add("menu.options", self.launch_options, "menu.options_tip")
+        add("folders.button", self.folders, "menu.folders_tip")
+        add("sources.button", self.sources, "menu.sources_tip")
         menu.addSeparator()
-        self.dark = add("theme.dark", self.toggle_theme)
+        self.dark = add("theme.dark", self.toggle_theme, "menu.dark_tip")
         self.dark.setCheckable(True)
         self.dark.setChecked(self.prefs["dark"])
         menu.addMenu(self.language)
@@ -775,23 +776,37 @@ class Window(QMainWindow):
         if self.worker:
             self.error(tr("app.wait_refresh"))
             return
+        menu = self.playlist_menu()
+        menu.exec(self.manage.mapToGlobal(self.manage.rect().bottomLeft()))
+        menu.deleteLater()
+
+    def playlist_menu(self):
         menu = QMenu(self)
-        menu.addAction(tr("playlist.create")).triggered.connect(lambda: self.naming("new"))
+        menu.setToolTipsVisible(True)
+
+        def add(key, tip):
+            action = menu.addAction(tr(key))
+            action.setToolTip(tr(tip))
+            return action
+        add("playlist.create", "playlist.create_tip").triggered.connect(lambda: self.naming("new"))
         menu.addSeparator()
-        menu.addAction(tr("playlist.sync_menu")).triggered.connect(lambda: self.check_playlists(manual=True))
-        for key, op in [("playlist.rename_menu", "rename"), ("playlist.duplicate_menu", "copy"),
-                        ("playlist.import_menu", "import")]:
-            item = menu.addAction(tr(key))
+        add("playlist.sync_menu", "playlist.sync_tip").triggered.connect(lambda: self.check_playlists(manual=True))
+        for key, tip, op in [("playlist.rename_menu", "playlist.rename_tip", "rename"),
+                             ("playlist.duplicate_menu", "playlist.duplicate_tip", "copy"),
+                             ("playlist.import_menu", "playlist.import_tip", "import")]:
+            item = add(key, tip)
             item.setEnabled(op!="import" or bool(self.data["imports"]))
             item.triggered.connect(lambda checked=False,op=op:self.naming(op))
         menu.addSeparator()
-        delete = menu.addAction(tr("playlist.delete_menu"))
+        delete = add("playlist.delete_menu", "playlist.delete_tip")
         delete.setEnabled(len(self.data["lists"])>1)
-        if menu.exec(self.manage.mapToGlobal(self.manage.rect().bottomLeft())) == delete:
-            body = tr("playlist.delete_linked" if self.manager.linked else "playlist.delete_local")
-            if self.confirm(tr("playlist.delete"), body):
-                self.act("delete")
-        menu.deleteLater()
+        delete.triggered.connect(lambda: self.delete_playlist())
+        return menu
+
+    def delete_playlist(self):
+        body = tr("playlist.delete_linked" if self.manager.linked else "playlist.delete_local")
+        if self.confirm(tr("playlist.delete"), body):
+            self.act("delete")
 
     def clear_all(self):
         if self.confirm(tr("playlist.clear"),tr("playlist.clear_confirm")):
@@ -920,8 +935,9 @@ class Window(QMainWindow):
         self.info(tr("sources.title"), "\n\n".join([text, summary, "\n".join(self.data["warnings"])]))
 
     def patch_history(self):
-        items = [tr("patches.item", date=stamp(p["date"]), title=p["title"]) for p in self.data["patches"]]
-        self.info(tr("patches.title"), "\n\n".join([tr("patches.hint"), *items]))
+        dialog = PatchDialog(self.data["patches"], [self.mod(key) for key in self.data["enabled"]], self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def review_missing(self):
         dialog,layout = self.dialog(tr("missing.title"),560,360)

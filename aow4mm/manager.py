@@ -211,7 +211,7 @@ def validate_steam(cache):
     if "patches" in out:
         patches = out["patches"]
         kept = ([patch for patch in patches if isinstance(patch, dict)
-                 and isinstance(patch.get("label"), str) and _timestamp(patch.get("date"))]
+                 and isinstance(patch.get("title"), str) and _timestamp(patch.get("date"))]
                 if isinstance(patches, list) else [])
         repaired |= kept != patches
         out["patches"] = kept

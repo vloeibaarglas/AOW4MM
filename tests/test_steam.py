@@ -73,6 +73,26 @@ class SteamSyncTests(unittest.TestCase):
         self.assertEqual(cache["checked"], 123)
         self.assertEqual([w[0] for w in cache["warnings"]], ["steam.news_error"])
 
+    def test_synced_cache_survives_a_restart(self):
+        from aow4mm.manager import validate_steam
+        cache = self.refresh([], {}, lambda path, form=None: NEWS_OK)
+        self.assertEqual(cache["patches"], [dict(title="Manta 1.2 Update", date=100, gid="1")])
+        self.assertEqual(validate_steam(cache), (cache, False))
+
+    def test_release_history(self):
+        titles = ["Age of Wonders 4: Manta 1.1 Hotfix - 06/11/2026", "The Silver Seas and Manta Update Out Now!",
+                  "Mystic Update 1.1 Hotfix #2", "Empires & Ashes Expansion + Golem Update OUT NOW!",
+                  "Archon Prophecy and Griffon Update are OUT NOW!", "The Watcher Update is Here!",
+                  "PC Hotfix [26.05.23]", "Age of Wonders 4 - PC Hotfix #2 - 11/05/2023"]
+        groups = steam.release_history([dict(title=t, date=100 - i) for i, t in enumerate(titles)])
+        self.assertEqual([(g["name"], g["feature"], [(r["label"], r["kind"]) for r in g["releases"]]) for g in groups], [
+            ("Manta", "The Silver Seas", [("1.1 Hotfix", "hotfix"), ("", "major")]),
+            ("Mystic", "", [("1.1 Hotfix #2", "hotfix")]),
+            ("Golem", "Empires & Ashes Expansion", [("", "major")]),
+            ("Griffon", "Archon Prophecy", [("", "major")]),
+            ("Watcher", "", [("", "major")]),
+            ("", "", [("PC Hotfix", "hotfix"), ("PC Hotfix #2", "hotfix")])])
+
     def test_deleted_and_wrong_app_items_are_not_partial(self):
         def handler(path, form=None):
             if path == steam.NEWS:
@@ -160,7 +180,7 @@ class SteamSyncTests(unittest.TestCase):
             "checked": 1000,
             "items": {"1": {"title": "Mod One", "creator": "42",
                              "updated": 90, "checked": 1000}},
-            "patches": [{"title": "Manta 1.2 Update", "date": 100}],
+            "patches": [{"title": "Manta 1.2 Update", "date": 100, "gid": "1"}],
             "newsTime": 1000,
             "profiles": {"42": "Creator"},
             "warnings": [],

@@ -261,6 +261,50 @@ class NativeTests(unittest.TestCase):
         self.assertFalse(w.tabs.tabBar().isVisible())
         self.assertTrue(w.test_action.isEnabled())
 
+    def test_every_menu_item_explains_itself(self):
+        w = self.w
+        def check(menu):
+            self.assertTrue(menu.toolTipsVisible())
+            items = [a for a in menu.actions() if not a.isSeparator()]
+            self.assertGreater(len(items), 5)
+            for action in items:
+                # Qt falls back to the label when no tooltip is set.
+                self.assertGreater(len(action.toolTip()), len(action.text()), action.text())
+        check(w.menu_button.menu())
+        check(w.playlist_menu())
+        self.assertTrue(w.menu_button.toolTip())
+        self.assertTrue(w.manage.toolTip())
+
+    def test_delete_playlist_from_menu(self):
+        w = self.w
+        w.act("new", name="Second")
+        with patch.object(w, "confirm", return_value=True):
+            next(a for a in w.playlist_menu().actions() if a.text().startswith("Delete")).trigger()
+        self.assertEqual(list(w.data["lists"]), ["My playlist"])
+
+    def test_patch_history_groups_and_links(self):
+        from aow4mm.ui.patch_dialog import PatchDialog
+        patches = [dict(title="Manta 1.1 Update", date=30, gid="77"),
+                   dict(title="The Silver Seas and Manta Update Out Now!", date=20),
+                   dict(title="Minor Patch - 26/5/2023", date=10)]
+        dialog = PatchDialog(patches, [dict(updated=15), dict(updated=25), dict(name="undated")], self.w)
+        self.addCleanup(dialog.deleteLater)
+        tree = dialog.tree
+        self.assertEqual([tree.topLevelItem(i).text(0) for i in range(tree.topLevelItemCount())],
+                         ["Manta   ·   The Silver Seas", "Other updates"])
+        manta = tree.topLevelItem(0)
+        self.assertEqual([[manta.child(i).text(c) for c in (0, 1, 3)] for i in range(2)],
+                         [["1.1", "Update", "2 of 2"], ["Initial release", "Major update", "1 of 2"]])
+        self.assertFalse(dialog.notes.isEnabled())
+        with patch("aow4mm.ui.patch_dialog.QDesktopServices.openUrl") as opened:
+            for row in range(2):
+                tree.setCurrentItem(manta.child(row))
+                dialog.notes.click()
+        self.assertEqual([c.args[0].toString() for c in opened.call_args_list],
+                         ["https://store.steampowered.com/news/app/1669000/view/77",
+                          "https://store.steampowered.com/news/app/1669000"])
+        self.assertEqual(PatchDialog([], [], self.w).tree.topLevelItemCount(), 0)
+
     def test_rejected_language_keeps_the_current_one(self):
         w = self.w
         w.language.catalogs["fr"] = {}
