@@ -288,17 +288,12 @@ RENDER_SCALES = {"native": 1.0, "ultra": 1.3, "quality": 1.5,
 FILTERS = ("fsr", "nis", "linear", "nearest")
 SHARPENING_FILTERS = ("fsr", "nis")
 WINDOW_MODES = {"fullscreen": ["-f"], "borderless": ["-b"], "windowed": []}
-# Proton variables that swap a game's own upscaler libraries for newer ones.
-# They cannot add an upscaler to a game that has none.
-UPSCALERS = {"off": {}, "dlss": {"PROTON_DLSS_UPGRADE": "1"},
-             "fsr4": {"PROTON_FSR4_UPGRADE": "1"}}
 MAX_PIXELS = 16384
 
 LAUNCH_DEFAULTS = dict(
     gamescope=False, gamescope_width=0, gamescope_height=0,  # 0: not chosen
     gamescope_scale="quality", gamescope_filter="fsr", gamescope_sharpness=2,
-    gamescope_fps=0, gamescope_window="fullscreen", gamescope_args="",
-    upscaler="off")
+    gamescope_fps=0, gamescope_window="fullscreen", gamescope_args="")
 
 
 def _in_range(value, high):
@@ -330,7 +325,6 @@ LAUNCH_CHECKS = {
     "gamescope_fps": lambda v: _in_range(v, 999),
     "gamescope_window": lambda v: isinstance(v, str) and v in WINDOW_MODES,
     "gamescope_args": _valid_args,
-    "upscaler": lambda v: isinstance(v, str) and v in UPSCALERS,
 }
 
 
@@ -533,7 +527,7 @@ def launch_command(install, backend="proton", continue_game=False,
     unchanged (applaunch). Raises LaunchUnavailable with an i18n key
     when the backend cannot run; never guesses a Proton build.
 
-    options holds the Gamescope and upscaler settings. They do not reach
+    options holds the Gamescope settings. They do not reach
     the game through applaunch: the running Steam client starts it.
     """
     import shutil
@@ -555,7 +549,6 @@ def launch_command(install, backend="proton", continue_game=False,
     options = LAUNCH_DEFAULTS | (options or {})
     wrapper = gamescope_command(options, which) if options["gamescope"] else []
     child_env = _child_environment(env)
-    child_env.update(UPSCALERS[options["upscaler"]])
     child_env["SteamAppId"] = APP_ID
     child_env["SteamGameId"] = APP_ID
     if backend == "umu":

@@ -1,4 +1,4 @@
-"""Linux launch options: launch route, Gamescope and Proton upscaler upgrades."""
+"""Linux launch options: launch route and Gamescope."""
 import shutil
 
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLineEdit,
@@ -88,10 +88,6 @@ class LaunchDialog(QDialog):
             form.addRow(tr(f"options.{key}"), field)
         self.render_note = note("")
         direct.addWidget(self.render_note)
-
-        self.upscaler = choice("options.upscaler", platform_support.UPSCALERS, prefs["upscaler"])
-        line(direct, label(tr("options.upscaler")), (self.upscaler, 1))
-        direct.addWidget(note(tr("options.upscaler_note")))
         layout.addStretch()
         self.problem = label(tr("options.invalid"), "warn")
         self.problem.setWordWrap(True)
@@ -132,5 +128,4 @@ class LaunchDialog(QDialog):
             gamescope_width=self.width_box.value(), gamescope_height=self.height_box.value(),
             gamescope_scale=self.scale.currentData(), gamescope_filter=self.filter.currentData(),
             gamescope_sharpness=self.sharpness.value(), gamescope_fps=self.fps.value(),
-            gamescope_window=self.window_mode.currentData(), gamescope_args=self.args.text().strip(),
-            upscaler=self.upscaler.currentData())
+            gamescope_window=self.window_mode.currentData(), gamescope_args=self.args.text().strip())

@@ -62,7 +62,6 @@ Age of Wonders 4 has no native Linux build; on Linux it runs through Steam Proto
 **Menu → Launch options** (Linux only) selects the launch backend and can run the game inside [Gamescope](https://github.com/ValveSoftware/gamescope).
 
 - **Run in Gamescope** renders the game below the output resolution and scales it up with **AMD FSR 1**, **NVIDIA Image Scaling** or a plain filter. This happens outside the game and works on any graphics card. Pick a render scale, sharpness, frame rate and window mode, and add any other Gamescope flags under **Extra arguments**. For example, `--force-grab-cursor` can help with edge scrolling.
-- **Proton upgrade** sets `PROTON_DLSS_UPGRADE` or `PROTON_FSR4_UPGRADE`. GE-Proton and Proton-CachyOS use these to replace the DLSS or FSR 3.1 files of games that include them. Age of Wonders 4 currently includes neither, so the setting has no effect unless a game update or mod adds them.
 - With the **Steam (Paradox launcher)** backend, Steam starts the game, so these settings are not applied. Enter the equivalent in the game's launch options in Steam, such as `gamescope -W 2560 -H 1440 -w 1706 -h 960 -F fsr -f -- %command%`.
 
 ## Custom translations
@@ -114,7 +113,7 @@ Use **Menu → Folders** to check or change these locations.
   - **Last updated after a game version** shows mods updated strictly after the Steam announcement timestamp. **Latest version** follows the newest numbered update or numbered hotfix after each **Sync Steam**. Choose a specific version to keep it pinned across syncs and restarts.
   - **Last updated after this date** starts at midnight on the following day in local time.
   - **At most this many game updates behind** includes the limit. A setting of 2 shows mods that are 0, 1 or 2 updates behind. Choose 0 for current mods only.
-- Mods without the required date or count are excluded while the filter is active. Use **Sync Steam** if release history is empty. Amber age labels flag mods outside the cutoff in either pane. **Newer RPKs** stays independent.
+- Mods without the required date or count are excluded while the filter is active. Use **Sync Steam** if release history is empty. The **May be outdated** filter is independent.
 - In **Load order**, uncheck a row to disable it or check it again to enable it. Space toggles the focused row. Disabled mods retain their positions and are excluded from launches, conflict checks and binary tests. Filter the right pane to show enabled, disabled or missing entries.
 - Sort the playlist view independently by **Name**, **Last updated** (newest first), or **Uploader**. Row numbers always show the saved load order. Switch back to **Load order** to reorder mods. Sorting leaves game launches and binary-test splits unchanged.
 - **Menu → Dark theme** switches the theme. Theme, hide and cutoff preferences persist in `data/settings.json` across playlists and restarts.
@@ -125,14 +124,14 @@ Right-click an installed Workshop mod in either pane and choose **Clone local**.
 
 Find the copy with the **Local** filter. Disable the Workshop original before enabling the copy because they share the same internal package ID. The copy retains its installed update date until local files change. Subsequent Workshop updates do not modify it.
 
-## RPK dates
+## Mods that may be outdated
 
-The second indicator on each mod compares the installed update time to the modification time of each distinct hooked RPK under the game's Content folder, including DLC. **Newer RPKs** filters by this check independently of the release threshold. Double-click a mod to inspect the timestamps. **Rescan** refreshes these dates after a game update.
+A mod is marked **May be outdated** when game files it edits (RPK packs) are newer than your installed copy of the mod. If your game runs fine, you don't need to do anything. If it breaks, update or disable these mods first. The **May be outdated** filter lists them.
 
-- **X outdated RPK hooks** counts files newer than the installed mod. A newer file might have changed unrelated entries. Reinstalling or verifying game files can also change their timestamps.
-- Green **No outdated patches** means the mod is behind on announcements and none of its verified hooks is newer. This does not prove compatibility.
-- **No RPK hooks** and **RPK dates unknown** are neutral. Missing dates, unmatched filenames and partial scans cannot produce a green result.
-- When Steam reports an update that is still pending, the RPK check uses the installed timestamp. The release count continues to use the latest known Workshop timestamp.
+- This is a hint, not proof. A newer file might have changed unrelated entries, and reinstalling or verifying game files can also change their dates.
+- No mark does not prove compatibility either. Some file dates may be unknown.
+- Double-click a mod to see which files are newer, their dates, and how many game updates came out since the mod was last updated. **Rescan** refreshes file dates after a game update.
+- When Steam reports an update that is still pending, the file check uses the installed copy's date. The game update count uses the latest known Workshop date.
 
 ## Playlists
 

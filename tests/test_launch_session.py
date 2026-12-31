@@ -143,12 +143,6 @@ class BackendCommands(Fixture):
         self.assertEqual(argv, ["gamescope", "-W", "1921", "-H", "1081", "-w", "1921",
                                 "-h", "1081", "-F", "linear", "--"])
 
-    def test_upscaler_environment(self):
-        for upscaler, key in (("dlss", "PROTON_DLSS_UPGRADE"), ("fsr4", "PROTON_FSR4_UPGRADE")):
-            env = platform_support.launch_command(
-                self.install, "proton", env={}, options=dict(upscaler=upscaler))[2]
-            self.assertEqual({k: v for k, v in env.items() if k.endswith("_UPGRADE")}, {key: "1"})
-
     def test_frozen_build_restores_library_path(self):
         with patch.object(sys, "frozen", True, create=True):
             clean = platform_support._child_environment
@@ -574,16 +568,14 @@ class ManagerIntegration(Fixture):
 
     def test_launch_options_validation_repair_and_session(self):
         m = self.make_manager([(set(), set())])
-        m.settings(gamescope=True, upscaler="dlss")
+        m.settings(gamescope=True)
         self.assertTrue(m.session.options["gamescope"])
         for bad in (dict(gamescope_args="'"), dict(gamescope_args="-f -- sh"),
-                    dict(gamescope_sharpness=21), dict(gamescope_filter="nope"),
-                    dict(upscaler=[])):
+                    dict(gamescope_sharpness=21), dict(gamescope_filter="nope")):
             with self.assertRaises(ValueError):
                 m.settings(**bad)
             repaired, changed = manager.validate_settings(bad)
             self.assertEqual((repaired, changed), ({}, True))
-        self.assertEqual(m.session.options["upscaler"], "dlss")
 
     def test_restore_now_op_during_test(self):
         game = {identity(121)}

@@ -185,7 +185,7 @@ class NativeTests(unittest.TestCase):
         self.assertFalse(any(a.text()=="Clone local" for a in w.menu("local:test").actions()))
         w.mods["2"]["stale"] = ["TEST.RPK"]
         w.rpk_filter.click()
-        w.scope.setCurrentText("Newer RPKs")
+        w.scope.setCurrentText("May be outdated")
         self.assertEqual(w.left.topLevelItemCount(),1)
         self.assertEqual(w.right.topLevelItemCount(),1)
         self.assertEqual(w.manager.enabled(),["2","3"])
@@ -282,6 +282,19 @@ class NativeTests(unittest.TestCase):
             next(a for a in w.playlist_menu().actions() if a.text().startswith("Delete")).trigger()
         self.assertEqual(list(w.data["lists"]), ["My playlist"])
 
+    def test_only_outdated_mods_say_what_to_do(self):
+        w = self.w
+        tree = w.right
+        w.mods["2"]["stale"], w.mods["3"]["stale"] = ["Pack.rpk"], []
+        tips = []
+        for row in range(2):
+            pos = tree.visualItemRect(tree.topLevelItem(row)).center()
+            QTest.mouseMove(tree.viewport(), pos)
+            self.app.processEvents()
+            tips.append(tree.topLevelItem(row).toolTip(0))
+        self.assertIn("If it breaks, update or disable this mod first", tips[0])
+        self.assertNotIn("If it breaks", tips[1])
+
     def test_patch_history_groups_and_links(self):
         from aow4mm.ui.patch_dialog import PatchDialog
         patches = [dict(title="Manta 1.1 Update", date=30, gid="77"),
@@ -352,7 +365,7 @@ class NativeTests(unittest.TestCase):
         w.edit_cutoff()
         w.update_filter.click()
         self.assertEqual(w.left.topLevelItemCount(),3)
-        self.assertIn("≤ 3 behind", w.cutoff.text())
+        self.assertIn("≤ 3 updates old", w.cutoff.text())
         menu = w.menu("2")
         with patch.object(w.manager,"open_folder") as opened:
             menu.actions()[0].trigger()

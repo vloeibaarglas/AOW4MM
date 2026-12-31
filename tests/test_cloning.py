@@ -132,7 +132,7 @@ class CloneTests(unittest.TestCase):
         self.assertTrue(mod["pending"])
         self.assertEqual(mod["stale"],["HERO_EVENTS.RPK"])
         m.lib.mods["123"]["updated"] = 3000
-        self.assertEqual(m.view()["mods"]["123"]["hook_label"],"No outdated patches")
+        self.assertEqual(m.view()["mods"]["123"]["hook_label"],"No newer game files")
 
     def test_unknown_and_equal_dates(self):
         mod = dict(updated=1000,behind=4,hooks={"X.RPK":[]})

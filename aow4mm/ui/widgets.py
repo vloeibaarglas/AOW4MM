@@ -6,7 +6,7 @@ from PySide6.QtGui import QActionGroup, QColor, QFont, QIcon, QImageReader, QPai
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
                                QPushButton, QStyle, QStyledItemDelegate, QTreeWidget, QTreeWidgetItem)
 from aow4mm.i18n import LEGACY, languages, select_language, tr
-from aow4mm.manager import ROOT, matches_update_filter
+from aow4mm.manager import ROOT
 from aow4mm import ui_support
 
 KEY = Qt.ItemDataRole.UserRole
@@ -380,9 +380,6 @@ class Rows(QStyledItemDelegate):
         painter.drawPixmap(pic, thumbnail(owner.manager.lib.thumbs.get(key)))
         painter.restore()
         x += 54
-        behind = mod.get("behind")
-        status = tr("mod.behind", count=behind) if behind is not None else tr("common.unknown")
-        color = amber if matches_update_filter(mod, owner.manager.prefs, owner.latest) is False else muted
         detail = ""
         if right:
             if disabled:
@@ -394,15 +391,13 @@ class Rows(QStyledItemDelegate):
             stop = end-49
             if disabled:
                 detail = tr("mod.disabled")
-        check = mod.get("hook_status")
-        hook_text = mod.get("hook_label", tr("hooks.unknown"))
-        label_box = QRect(stop-135, y+32, 135, 22)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(warm if check == "stale" else soft if check == "current" else Qt.NoBrush)
-        painter.drawRoundedRect(label_box, 5, 5)
-        text(label_box,hook_text,amber if check == "stale" else accent if check == "current" else muted,12,True,CENTER)
-        text(QRect(stop-135,y+9,135,21),status,color,12,False,CENTER)
-        stop -= 142
+        if mod.get("stale"):
+            badge = QRect(stop-125, y+21, 120, 22)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(warm)
+            painter.drawRoundedRect(badge, 5, 5)
+            text(badge, tr("mod.outdated"), amber, 12, True, CENTER)
+            stop -= 132
         info = tr("mod.local_info" if mod.get("local") else "mod.info",
                   uploader=mod.get("uploader",""), date=stamp(mod.get("updated")))
         text(QRect(x,y+10,stop-x,22), mod["name"], muted if disabled and right else ink, 14, True)
@@ -491,7 +486,8 @@ class ModList(QTreeWidget):
             op = self.zone(point)
             item.setToolTip(0, {"remove":tr("mod.remove"), "toggle":tr("mod.toggle"),
                                 "add":tr("mod.remove") if key in self.owner.positions else tr("mod.add"),
-                                "details":tr("mod.tooltip", name=item.text(0))}[op])
+                                "details":tr("mod.outdated_tooltip" if self.owner.mod(key).get("stale")
+                                             else "mod.tooltip", name=item.text(0))}[op])
             self.viewport().setCursor(Qt.PointingHandCursor if op != "details" else Qt.ArrowCursor)
 
     def mousePressEvent(self, event):
