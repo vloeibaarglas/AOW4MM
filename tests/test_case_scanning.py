@@ -47,6 +47,20 @@ class CaseScanning(unittest.TestCase):
         self.assertIn("123", lib.mods)
         self.assertEqual(lib.rpk_times, {"TEST.RPK": 2500})
 
+    def test_no_local_mods_folder_is_normal(self):
+        def missing():
+            return [str(w) for w in self.scan().warnings if "Missing directory" in str(w)]
+        self.assertEqual(missing(), [])
+        self.doc.rmdir()
+        self.assertEqual(missing(), [f"Missing directory: {self.doc}"])
+
+    def test_clone_creates_the_mods_folder(self):
+        source = self.ws / "123"
+        source.mkdir()
+        (source / "Example.acp").write_bytes(b"TEST.RPK\0")
+        library.clone_local(source, locations.mods_dir(self.doc))
+        self.assertTrue((self.doc / "mods/Example/Example.acp").is_file())
+
     def test_mods_capital_dir_accepted(self):
         self.local_mod("Mods", "Only")
         self.assertEqual(locations.local_mods_dirs(self.doc), [self.doc / "Mods"])

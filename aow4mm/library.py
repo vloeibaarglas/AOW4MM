@@ -323,7 +323,10 @@ class Library:
         local_dirs = local_mods_dirs(doc)
         if len(local_dirs) > 1:
             self.warnings.append(Message("library.mods_dirs_both", path=doc))
-        bases = [(workshop, False)] + [(base, True) for base in local_dirs or [doc / "mods"]]
+        elif not doc.is_dir():
+            self.warnings.append(Message("library.missing_directory", path=doc))
+        # The game creates no mods folder, so having none is normal.
+        bases = [(workshop, False)] + [(base, True) for base in local_dirs]
         for base, local in bases:
             if not base.is_dir():
                 self.warnings.append(Message("library.missing_directory", path=base))
