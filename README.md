@@ -55,7 +55,7 @@ Run **./start-aow4mm.sh** from the source folder. It picks the first working opt
 
 For a desktop launcher, symlink the script into `~/.local/bin/`, copy `ui/crest.svg` to `~/.local/share/icons/hicolor/scalable/apps/aow4mm.svg`, and copy `aow4mm.desktop` to `~/.local/share/applications/`.
 
-Age of Wonders 4 has no native Linux build; on Linux it runs through Steam Proton. The manager itself runs natively: it discovers the Steam library and the game's Proton prefix, reads and writes the prefix `Documents` folder, and launches `AOW4.exe` directly through the Proton build Steam assigned to the game (umu-launcher and `steam -applaunch` are selectable fallback backends under **Menu → Launch options**). An AppImage can be built from source with `python3 build_appimage.py`; it keeps its data under `$XDG_DATA_HOME/aow4mm`. Design notes and the port plan are in [`docs/linux-port.md`](docs/linux-port.md).
+Age of Wonders 4 has no native Linux build; on Linux it runs through Steam Proton. The manager itself runs natively: it discovers the Steam library and the game's Proton prefix, reads and writes the prefix `Documents` folder, and launches `AOW4.exe` directly through the Proton build Steam assigned to the game (umu-launcher and `steam -applaunch` are selectable fallback backends under **Menu → Launch options**). An AppImage can be built from source with `python3 tools/build_appimage.py`; it keeps its data under `$XDG_DATA_HOME/aow4mm`. Design notes and the port plan are in [`docs/linux-port.md`](docs/linux-port.md).
 
 #### Launch options
 
@@ -196,11 +196,17 @@ Choose **Test selection** to run a manual trial. If a trial is awaiting a result
 
 ## Building a portable release
 
-On Windows x64 with 64-bit Python 3.14, run **Build portable.cmd** in the source directory. The first build needs network access for dependencies. It creates a private build environment, runs the test suite, builds a windowed single-file executable using PyInstaller and tests it in a temporary folder with a restricted PATH. The ZIP includes source and notices using a fixed file list. It excludes all personal playlists, cache files, mods and backups.
+On Windows x64 with 64-bit Python 3.14, run **tools/Build portable.cmd**. The first build needs network access for dependencies. It creates a private build environment, runs the test suite, builds a windowed single-file executable using PyInstaller and tests it in a temporary folder with a restricted PATH. The ZIP includes source and notices using a fixed file list. It excludes all personal playlists, cache files, mods and backups.
 
 Distribute `dist/AOW4MM-Windows-x64.zip`. A standalone `dist/AOW4MM.exe` and checksums in `dist/SHA256SUMS.txt` are also generated. The build does not sign or publish the executable.
 
 ## Development
 
-Directory discovery and validation live in `locations.py`. **Sources** shows the resolved paths. Run `.venv\Scripts\python.exe -m unittest -v` for all checks, including the offscreen Qt controls and simulated game launches. Run `.venv\Scripts\python.exe app.py` for the desktop app with console output.
+`app.py` starts the program. The code is organized as follows.
+
+- `aow4mm/` holds the logic without Qt: `manager.py` (playlists, launches, binary test), `library.py` (mod scanning), `playsets.py` (Paradox launcher sync), `steam.py`, `platform_support.py` and `winepaths.py` (Linux and Proton), and `locations.py` (directory discovery and validation).
+- `aow4mm/ui/` holds the Qt windows, dialogs and controls. Images are in `ui/` and translations in `locales/`.
+- `tests/` holds the test suite, and `tools/` the build scripts and the virtual environment check.
+
+ **Sources** shows the resolved paths. Run `.venv\Scripts\python.exe -m unittest -v` for all checks, including the offscreen Qt controls and simulated game launches. Run `.venv\Scripts\python.exe app.py` for the desktop app with console output.
 

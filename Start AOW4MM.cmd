@@ -7,7 +7,7 @@ echo Creating the private .venv...
 python -m venv .venv
 if errorlevel 1 goto failed
 :have_venv
-".venv\Scripts\python.exe" "%~dp0venv_check.py" "%~dp0requirements.txt"
+".venv\Scripts\python.exe" "%~dp0tools\venv_check.py" "%~dp0requirements.txt"
 if errorlevel 2 goto failed
 if not errorlevel 1 goto launch
 echo Installing the pinned PySide6 into .venv...
@@ -18,7 +18,7 @@ if errorlevel 1 goto failed
 :install
 ".venv\Scripts\python.exe" -m pip install --only-binary=:all: -r "%~dp0requirements.txt"
 if errorlevel 1 goto failed
-".venv\Scripts\python.exe" "%~dp0venv_check.py" "%~dp0requirements.txt"
+".venv\Scripts\python.exe" "%~dp0tools\venv_check.py" "%~dp0requirements.txt"
 if errorlevel 1 goto failed
 :launch
 if not exist ".venv\Scripts\pythonw.exe" goto failed

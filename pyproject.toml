@@ -11,7 +11,7 @@ dependencies = [
     "PySide6-Essentials==6.12.1",
 ]
 
-# The app is a flat source tree run as `python app.py`, not an
+# The app is run from its source tree as `python app.py`, not an
 # installable package; uv only manages the interpreter and dependencies.
 [tool.uv]
 package = false

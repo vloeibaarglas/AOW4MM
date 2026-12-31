@@ -1,5 +1,7 @@
 # Linux Port Research: AOW4MM on Linux via Proton
 
+> File and line references below predate the move into `aow4mm/`, `tests/` and `tools/`.
+
 Status: research report and implementation plan. This document is the first
 commit of a planned series. It changes no behavior. Later commits implement
 the design in the order given in section 7, each as an individually

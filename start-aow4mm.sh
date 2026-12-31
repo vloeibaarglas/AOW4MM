@@ -40,7 +40,7 @@ import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-sys.path.insert(0, str(root))
+sys.path.insert(0, str(root / "tools"))
 import venv_check
 
 try:
@@ -107,7 +107,7 @@ if [ ! -x "$VENV_PYTHON" ]; then
     fi
 fi
 
-"$VENV_PYTHON" "$SCRIPT_DIR/venv_check.py" "$REQUIREMENTS"
+"$VENV_PYTHON" "$SCRIPT_DIR/tools/venv_check.py" "$REQUIREMENTS"
 check_status=$?
 if [ "$check_status" -eq 2 ]; then
     exit 1
@@ -125,7 +125,7 @@ if [ "$check_status" -ne 0 ]; then
         note "installing PySide6 into .venv failed; see the pip output above."
         exit 1
     fi
-    if ! "$VENV_PYTHON" "$SCRIPT_DIR/venv_check.py" "$REQUIREMENTS"; then
+    if ! "$VENV_PYTHON" "$SCRIPT_DIR/tools/venv_check.py" "$REQUIREMENTS"; then
         note "PySide6 still does not match the pin after install; delete the .venv folder and try again."
         exit 1
     fi

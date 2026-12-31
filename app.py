@@ -3,8 +3,8 @@ import os
 from pathlib import Path
 import sys
 import traceback
-from i18n import tr
-import ui_support
+from aow4mm.i18n import tr
+from aow4mm import ui_support
 
 
 def venv_python(root, executable=None, os_name=None):
@@ -28,11 +28,11 @@ def main():
     from PySide6.QtCore import QLockFile
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication, QMessageBox
-    from widgets import LanguageMenu, StandardTranslator
-    from desktop import Window
-    from manager import Manager, ROOT, load, save
-    from folders import FolderDialog
-    from locations import FolderError
+    from aow4mm.ui.widgets import LanguageMenu, StandardTranslator
+    from aow4mm.ui.desktop import Window
+    from aow4mm.manager import Manager, ROOT, load, save
+    from aow4mm.ui.folders import FolderDialog
+    from aow4mm.locations import FolderError
 
     app = QApplication(sys.argv)
     # Frozen Linux (AppImage) data lives under XDG; source runs and the
@@ -74,8 +74,8 @@ def main():
 def smoke_test(app, root, resources, language):
     """Exercise the packaged runtime and native controls without touching game data."""
     from tempfile import TemporaryDirectory
-    from desktop import Window
-    from manager import Manager, HOME
+    from aow4mm.ui.desktop import Window
+    from aow4mm.manager import Manager, HOME
     with TemporaryDirectory() as scratch:
         base = Path(scratch)
         doc = base / "Age of Wonders 4"
