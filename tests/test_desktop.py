@@ -302,6 +302,33 @@ class NativeTests(unittest.TestCase):
         w.act("toggle", key="3")
         self.assertEqual(w.conflict_tip("2"), "")
 
+    def test_details_list_content_and_conflicts(self):
+        from aow4mm.ui.details_dialog import DetailsDialog
+        w = self.w
+        w.mods["2"]["hooks"] = {"UNITS_CULTURE.RPK": ["A", "B"], "OTHER.RPK": []}
+        w.mods["3"]["hooks"] = {"UNITS_CULTURE.RPK": ["B"]}
+        w.data["names"] = {"UNITS_CULTURE.RPK": {"A": "Archer", "B": "Bannerman"}}
+        dialog = DetailsDialog(w, "2")
+        self.addCleanup(dialog.deleteLater)
+        node = dialog.tree.topLevelItem(0)
+        self.assertEqual(node.text(0), "Units Culture   ·   2")
+        self.assertEqual([(node.child(i).text(0), node.child(i).text(1)) for i in range(2)],
+                         [("Bannerman", f"Overridden by: {w.mod('3')['name']}"), ("Archer", "")])
+        self.assertIn("wins 0 and is overridden on 1", dialog.summary.text())
+        hidden = lambda: [node.child(0).isHidden(), node.child(1).isHidden(), dialog.tree.topLevelItem(1).isHidden()]
+        dialog.only.setChecked(True)
+        self.assertEqual(hidden(), [False, True, True])
+        dialog.only.setChecked(False)
+        dialog.find.setText("archer")
+        self.assertEqual(hidden(), [True, False, True])
+        dialog.find.clear()
+        self.assertEqual(hidden(), [False, False, False])
+        w.mods["4"]["hooks"] = {"UNITS_CULTURE.RPK": ["A"]}
+        other = DetailsDialog(w, "4")
+        self.addCleanup(other.deleteLater)
+        self.assertTrue(other.tree.topLevelItem(0).child(0).text(1).startswith("Also changed by"))
+        self.assertIn("may only add new content", DetailsDialog(w, "1").summary.text())
+
     def test_only_outdated_mods_say_what_to_do(self):
         w = self.w
         tree = w.right

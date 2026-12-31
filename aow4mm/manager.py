@@ -85,6 +85,24 @@ def overrides(groups):
     return dict(beats), dict(loses_to)
 
 
+def content_changes(mods, enabled, key):
+    """Per game file, each entry the mod edits as (id, above, below).
+
+    above and below are the other enabled mods editing the same entry. Those
+    below win over this mod. A mod that is not enabled has no place in the
+    launch order yet, so all others count as above.
+    """
+    place = enabled.index(key) if key in enabled else len(enabled)
+    owners = defaultdict(lambda: ([], []))
+    for i, other in enumerate(enabled):
+        if other != key:
+            for file, ids in mods.get(other, {}).get("hooks", {}).items():
+                for uid in ids:
+                    owners[file, uid][i > place].append(other)
+    return {file: [(uid, *owners.get((file, uid), ([], []))) for uid in ids]
+            for file, ids in mods.get(key, {}).get("hooks", {}).items()}
+
+
 def atomic(path, data):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
         try:

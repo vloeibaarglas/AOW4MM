@@ -4,7 +4,7 @@ from functools import lru_cache
 from PySide6.QtCore import QDateTime, QLocale, QRect, QSize, Qt, QTranslator, Signal
 from PySide6.QtGui import (QActionGroup, QColor, QFont, QFontMetrics, QIcon, QImageReader, QPainter,
                            QPainterPath, QPalette, QPen, QPixmap)
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
                                QPushButton, QStyle, QStyledItemDelegate, QTreeWidget, QTreeWidgetItem)
 from aow4mm.i18n import LEGACY, languages, select_language, tr
 from aow4mm.manager import ROOT
@@ -51,6 +51,13 @@ def label(text, name=""):
     if name:
         widget.setObjectName(name)
     return widget
+
+
+def search(placeholder):
+    field = QLineEdit()
+    field.setPlaceholderText(placeholder)
+    field.setClearButtonEnabled(True)
+    return field
 
 
 def button(text, fn=None, name="", tip=""):

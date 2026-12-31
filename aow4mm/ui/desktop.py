@@ -7,7 +7,7 @@ import sys
 from PySide6.QtCore import QDate, QLocale, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDateEdit, QDialog, QDialogButtonBox,
-                               QFrame, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox,
+                               QFrame, QInputDialog, QMainWindow, QMenu, QMessageBox,
                                QSizePolicy, QSpinBox, QSplitter, QTabWidget, QTextBrowser, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -15,6 +15,7 @@ from aow4mm.i18n import tr
 from aow4mm.manager import (ROOT, EnableRequired, RefreshCancelled, conflicts, matches_update_filter, overrides, save,
                      test_statuses, trial_order, trial_parts)
 from aow4mm.library import Library, suffix_paths
+from aow4mm.ui.details_dialog import DetailsDialog
 from aow4mm.ui.folders import FolderDialog
 from aow4mm.ui.launch_dialog import LaunchDialog
 from aow4mm.playsets import Diverged
@@ -23,7 +24,7 @@ from aow4mm.ui.playlist_dialog import PlaylistDialog
 from aow4mm import steam
 from aow4mm import ui_support
 from aow4mm.ui.widgets import (TEST_COLORS, TEST_LABELS, LanguageMenu, ModGrid, ModList,
-                     button, combo, label, line, stamp, theme, thumbnail)
+                     button, combo, label, line, stamp, theme, thumbnail, search)
 
 
 class Refresh(QThread):
@@ -60,13 +61,6 @@ class Refresh(QThread):
         except Exception as exc:
             result = exc
         self.ready.emit(result)
-
-
-def search(placeholder):
-    field = QLineEdit()
-    field.setPlaceholderText(placeholder)
-    field.setClearButtonEnabled(True)
-    return field
 
 
 def contains(query, mod):
@@ -956,59 +950,9 @@ class Window(QMainWindow):
         return tr("details.entry", name=name, uid=uid)
 
     def details(self,key):
-        mod = self.mod(key)
-        dialog,layout = self.dialog(tr("mod.details"))
-        title = label(mod["name"],"title")
-        title.setWordWrap(True)
-        layout.addWidget(title)
-        text = QTextBrowser()
-        text.setMaximumHeight(158)
-        behind = mod.get("behind")
-        lines = [mod.get("description",""), mod.get("uploader","") + "   " + mod.get("creator",""),
-                 tr("details.updated", date=stamp(mod.get('updated')), source=mod.get('source','')),
-                 tr("details.behind", count=behind) if behind is not None else tr("details.unknown_count"),
-                 mod.get("path",tr("mod.missing_disk"))]
-        if mod.get("pending"):
-            lines.append(tr("details.pending"))
-        if mod.get("clone_of"):
-            lines.append(tr("details.clone", item=mod['clone_of']))
-        if mod.get("partial"):
-            lines.append(tr("details.partial"))
-        if mod.get("deps"):
-            lines.append(tr("details.requires", names=self.names(mod["deps"])))
-        if mod.get("issues"):
-            lines.append(tr("details.issues", names="  ·  ".join(map(str, mod["issues"]))))
-        children = [k for k,m in self.mods.items() if key in m.get("deps", [])]
-        if children:
-            lines.append(tr("details.required_by", names=self.names(children)))
-        text.setPlainText("\n".join(filter(None,lines)))
-        layout.addWidget(text)
-        tree = QTreeWidget()
-        when = stamp(mod.get("installed"), exact=True)
-        tree.setHeaderLabel(tr("details.compared", hooks=mod.get("hook_label", tr("hooks.unknown")), date=when))
-        tree.setToolTip(tr("details.dates_tip"))
-        tree.setWordWrap(True)
-        stale = set(mod.get("stale", []))
-        for file,entries in sorted(mod["hooks"].items(),key=lambda pair: (pair[0] not in stale, pair[0])):
-            pack_time = self.manager.lib.rpk_times.get(file)
-            status = tr("details.newer" if file in stale else
-                        "common.unknown" if file in mod.get("unknown_hooks", []) else "details.current")
-            item = QTreeWidgetItem(tree, [tr("details.entries", file=file, count=len(entries),
-                                             status=status, date=stamp(pack_time, exact=True))])
-            if file in stale:
-                item.setForeground(0,self.colors[6])
-            for uid in entries:
-                QTreeWidgetItem(item,[self.entry(file,uid)])
-        layout.addWidget(tree,1)
-        actions = []
-        if mod.get("path"):
-            actions.append(button(tr("mod.open_folder"),lambda:self.mod_action("folder",key)))
-        if key.isdecimal():
-            actions.append(button(tr("steam.workshop"),lambda:self.mod_action("workshop",key)))
-        if any(key in keys for _,keys,_ in self.groups):
-            actions.append(button(tr("conflicts.label"),lambda:self.show_conflicts(key)))
-        line(layout,*actions,None,button(tr("common.close"),dialog.accept))
+        dialog = DetailsDialog(self, key)
         dialog.exec()
+        dialog.deleteLater()
 
     def names(self,ids):
         return "  ·  ".join(self.mod(k)["name"] for k in ids)
