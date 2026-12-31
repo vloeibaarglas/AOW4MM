@@ -1,0 +1,44 @@
+name: Windows portable
+
+# Builds the portable ZIP the same way as "tools/Build portable.cmd" and keeps
+# it as a downloadable artifact. The build script runs the tests first and
+# smoke-tests the finished executable without Python on PATH.
+on:
+  push:
+    branches: ["linux/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --only-binary=:all: -r requirements-build.txt
+
+      - name: Test, build and smoke-test
+        run: python tools/build_portable.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AOW4MM-Windows-x64
+          path: |
+            dist/AOW4MM-Windows-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
